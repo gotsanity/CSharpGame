@@ -82,6 +82,24 @@ public class CombatProseTests
         Assert.Equal("There is nothing in sight to attack.", CombatProse.For(new ActionRejected(3, You, ActionRejection.NoTarget), snapshot)!.Text);
         Assert.Equal("The goblin warrior is out of reach.", CombatProse.For(new ActionRejected(3, You, ActionRejection.OutOfReach), snapshot)!.Text);
         Assert.Equal("The world is paused.", CombatProse.For(new ActionRejected(3, You, ActionRejection.Paused), snapshot)!.Text);
+        Assert.Equal(
+            new LogLine("Your bonus action is not ready yet.", "(1.0 s)", LogTone.Neutral),
+            CombatProse.For(new ActionRejected(3, You, ActionRejection.BonusActionOnCooldown, 10), snapshot));
+    }
+
+    [Fact]
+    public void The_start_and_end_of_combat_and_initiative_are_status_lines_with_the_roll_dimmed()
+    {
+        var snapshot = Snapshot();
+        static InitiativeRolled Rolled(CreatureId who, int d20, int modifier, bool surprised = false) => new(
+            0, who, surprised ? RollMode.Disadvantage : RollMode.Normal, new ValueList<int>(surprised ? [d20, 19] : [d20]), d20, modifier, surprised, 30);
+
+        Assert.Equal(new LogLine("Combat begins!", null, LogTone.Status), CombatProse.For(new CombatStarted(0), snapshot));
+        Assert.Equal(new LogLine("Combat is over.", null, LogTone.Status), CombatProse.For(new CombatEnded(9), snapshot));
+        Assert.Equal(new LogLine("You roll initiative.", "(14 + 2 = 16)", LogTone.Status), CombatProse.For(Rolled(You, 14, 2), snapshot));
+        Assert.Equal(new LogLine("You are surprised!", "(3 - 1 = 2)", LogTone.Status), CombatProse.For(Rolled(You, 3, -1, surprised: true), snapshot));
+        Assert.Equal(new LogLine("The goblin warrior rolls initiative.", "(9 + 0 = 9)", LogTone.Status), CombatProse.For(Rolled(Goblin, 9, 0), snapshot));
+        Assert.Equal(new LogLine("The goblin warrior is surprised!", "(5 + 0 = 5)", LogTone.Status), CombatProse.For(Rolled(Goblin, 5, 0, surprised: true), snapshot));
     }
 
     [Fact]
