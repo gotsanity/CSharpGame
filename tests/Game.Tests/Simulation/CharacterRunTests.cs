@@ -83,6 +83,24 @@ public class CharacterRunTests
     }
 
     [Fact]
+    public void On_a_generated_floor_the_character_starts_at_the_floor_start_and_keeps_its_traits_down_the_stairs()
+    {
+        var run = Run.Create(2026, setup: null, Content, DwarfCleric);
+        Assert.Equal(Floors.Generate(2026, 1).Start, run.Snapshot().Player.Position);
+
+        Walker.WalkTo(run, run.Snapshot().Stairs!.Value);
+        run.Submit(new TakeStairsCommand(run.Snapshot().Tick, run.PlayerId));
+        run.Advance(1);
+
+        var snapshot = run.Snapshot();
+        Assert.Equal(2, snapshot.FloorNumber);
+        Assert.Equal(Floors.Generate(2026, 2).Start, snapshot.Player.Position);
+        Assert.Equal((30, 120), (snapshot.Player.SpeedFeet, snapshot.Player.DarkvisionFeet));
+        Assert.Equal(DwarfCleric, snapshot.Character);
+        Assert.Equal(snapshot, Run.Replay(run.Record(), Content).Snapshot());
+    }
+
+    [Fact]
     public void A_run_with_a_character_replays_from_its_record_and_content()
     {
         var live = Run.Create(77, setup: null, Content, DwarfCleric);

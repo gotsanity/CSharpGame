@@ -1,7 +1,7 @@
 namespace Game.Core;
 
 /// <summary>
-/// The simulation seam. A run is created from a seed and the loaded content, takes tick-stamped commands,
+/// The simulation seam. A run is created from a seed, the loaded content and a created character, takes tick-stamped commands,
 /// is advanced N ticks at a time by its caller, and reports back through events and snapshots.
 /// </summary>
 /// <remarks>
