@@ -184,9 +184,9 @@ The generator is chosen **per floor** by a weighted random choice from the run s
    - Place a room in each leaf.
    - Join sibling rooms with corridors. The result is a tree.
 2. **MST:**
-   - Scatter rooms and separate any that overlap.
-   - Build a Delaunay triangulation of the room centers.
-   - Take its minimum spanning tree. The result is a tree.
+   - Scatter rooms, rejecting any that would overlap another room (walls and a free ring included) or put four centers on one circle or three on one line, so the triangulation is unique.
+   - Build a Delaunay triangulation of the room centers, with exact integer predicates (ADR-0003).
+   - Take its minimum spanning tree. An edge with no room for a corridor is skipped for the next shortest one. The result is a tree.
 3. **Cellular-automata caves:**
    - About 45% initial fill, then 5 smoothing passes.
    - Flood-fill, keep the largest open region, and tunnel to any other region worth keeping.

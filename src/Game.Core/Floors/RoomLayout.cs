@@ -126,7 +126,7 @@ internal sealed class RoomLayout
     private int Index(Position position) => position.Y * Width + position.X;
 }
 
-/// <summary>A floor generator that lays out rooms joined in a tree (BSP now; MST later), for the shared loop and placement steps.</summary>
+/// <summary>A floor generator that lays out rooms joined in a tree (BSP or MST), for the shared loop and placement steps.</summary>
 internal interface IRoomGenerator
 {
     /// <summary>

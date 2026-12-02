@@ -24,5 +24,9 @@ public static class Floors
 
     /// <summary>Floor <paramref name="floorNumber"/> of the run with seed <paramref name="runSeed"/>.</summary>
     public static FloorMap Generate(ulong runSeed, int floorNumber) =>
-        FloorGeneration.Generate(Seed(runSeed, floorNumber), floorNumber, GeneratorFor(floorNumber));
+        Generate(runSeed, floorNumber, GeneratorFor(floorNumber));
+
+    /// <summary>Floor <paramref name="floorNumber"/> of the run with seed <paramref name="runSeed"/>, laid out by <paramref name="generator"/>.</summary>
+    public static FloorMap Generate(ulong runSeed, int floorNumber, GeneratorType generator) =>
+        FloorGeneration.Generate(Seed(runSeed, floorNumber), floorNumber, generator);
 }

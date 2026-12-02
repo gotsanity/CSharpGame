@@ -5,6 +5,9 @@ public enum GeneratorType
 {
     /// <summary>Binary space partitioning: rooms in the leaves of a recursive split, joined along the split tree.</summary>
     Bsp,
+
+    /// <summary>Rooms scattered over the map, joined along the minimum spanning tree of their Delaunay triangulation.</summary>
+    Mst,
 }
 
 /// <summary>A generated floor: the tile grid, the room graph, and where the player starts and the stairs down are.</summary>
@@ -32,8 +35,9 @@ public sealed record RoomGraph(ValueList<Room> Rooms, ValueList<RoomEdge> Edges)
 /// <param name="Id">The room's index in its graph.</param>
 /// <param name="Bounds">The room's floor tiles, inside its walls.</param>
 /// <param name="Area">
-/// The region of the map the generator gave the room (for BSP, its leaf of the split). Two rooms are adjacent,
-/// and may be joined by a corridor, when their areas touch.
+/// The region of the map the generator gave the room. For BSP it is the room's leaf of the split, and two rooms are
+/// adjacent, and may be joined by a corridor, when their areas touch. For MST it is the room with its walls and a
+/// ring of free tiles, no two areas overlap, and rooms are adjacent when their centres are Delaunay neighbours.
 /// </param>
 public sealed record Room(int Id, TileRect Bounds, TileRect Area);
 

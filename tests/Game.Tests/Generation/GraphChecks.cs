@@ -123,6 +123,83 @@ internal static class GraphChecks
         return openings;
     }
 
+    /// <summary>
+    /// The pairs of rooms the floor's generator counts as adjacent, which corridors may join: for BSP, rooms whose
+    /// areas touch; for MST, rooms whose centres are neighbours in the Delaunay triangulation.
+    /// </summary>
+    public static HashSet<(int A, int B)> AdjacentPairs(FloorMap floor)
+    {
+        var rooms = floor.Rooms.Rooms;
+        return floor.Generator switch
+        {
+            GeneratorType.Bsp => (
+                from a in rooms
+                from b in rooms
+                where a.Id < b.Id && Touch(a.Area, b.Area)
+                select (a.Id, b.Id)).ToHashSet(),
+            GeneratorType.Mst => DelaunayPairs(rooms.Select(room => Centre(room.Bounds)).ToList()),
+            _ => throw new ArgumentOutOfRangeException(nameof(floor), floor.Generator, "No adjacency rule for this generator."),
+        };
+    }
+
+    /// <summary>A rectangle's centre in doubled coordinates, so it is always a whole number.</summary>
+    public static (long X, long Y) Centre(TileRect rect) => (2L * rect.X + rect.Width - 1, 2L * rect.Y + rect.Height - 1);
+
+    /// <summary>
+    /// The edges of the Delaunay triangulation of <paramref name="points"/>, straight from the definition: a, b and c
+    /// form a Delaunay triangle when no other point lies inside or on the circle through them. Exact integer
+    /// arithmetic throughout. Asserts the points are in general position, where the triangulation is unique.
+    /// </summary>
+    /// <returns>Each edge once, lower index first.</returns>
+    public static HashSet<(int A, int B)> DelaunayPairs(IReadOnlyList<(long X, long Y)> points)
+    {
+        var pairs = new HashSet<(int, int)>();
+        for (var a = 0; a < points.Count; a++)
+        {
+            for (var b = a + 1; b < points.Count; b++)
+            {
+                for (var c = b + 1; c < points.Count; c++)
+                {
+                    var turn = Math.Sign(Cross(points[a], points[b], points[c]));
+                    Assert.True(turn != 0, $"room centres {a}, {b} and {c} are collinear");
+                    var empty = true;
+                    for (var d = 0; d < points.Count; d++)
+                    {
+                        if (d == a || d == b || d == c)
+                        {
+                            continue;
+                        }
+
+                        var side = Int128.Sign(InCircle(points[a], points[b], points[c], points[d])) * turn;
+                        Assert.True(side != 0, $"room centres {a}, {b}, {c} and {d} lie on one circle");
+                        empty &= side < 0;
+                    }
+
+                    if (empty)
+                    {
+                        pairs.Add((a, b));
+                        pairs.Add((b, c));
+                        pairs.Add((a, c));
+                    }
+                }
+            }
+        }
+
+        return pairs;
+    }
+
+    private static long Cross((long X, long Y) a, (long X, long Y) b, (long X, long Y) c) =>
+        (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+
+    /// <summary>Positive when d is inside the circle through a, b and c taken anticlockwise; zero when on it.</summary>
+    private static Int128 InCircle((long X, long Y) a, (long X, long Y) b, (long X, long Y) c, (long X, long Y) d)
+    {
+        Int128 ax = a.X - d.X, ay = a.Y - d.Y, bx = b.X - d.X, by = b.Y - d.Y, cx = c.X - d.X, cy = c.Y - d.Y;
+        return ((ax * ax) + (ay * ay)) * ((bx * cy) - (cx * by))
+            - ((bx * bx) + (by * by)) * ((ax * cy) - (cx * ay))
+            + ((cx * cx) + (cy * cy)) * ((ax * by) - (bx * ay));
+    }
+
     /// <summary>Whether two areas share a stretch of border at least one tile long (touching corners do not count).</summary>
     public static bool Touch(TileRect a, TileRect b)
     {

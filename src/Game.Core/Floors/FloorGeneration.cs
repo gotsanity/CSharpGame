@@ -19,6 +19,7 @@ public static class FloorGeneration
         IRoomGenerator rooms = generator switch
         {
             GeneratorType.Bsp => new BspGenerator(),
+            GeneratorType.Mst => new MstGenerator(),
             _ => throw new ArgumentOutOfRangeException(nameof(generator), generator, "Not a generator type."),
         };
 
