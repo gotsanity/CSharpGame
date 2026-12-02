@@ -5,7 +5,7 @@ namespace Game.Tests.Generation;
 /// <summary>Independent reference checks for generated floors: plain flood fill and breadth-first search.</summary>
 internal static class GraphChecks
 {
-    /// <summary>Every floor tile reachable from <paramref name="from"/> by orthogonal steps, the strictest kind of move.</summary>
+    /// <summary>Every walkable tile reachable from <paramref name="from"/> by orthogonal steps, the strictest kind of move.</summary>
     public static HashSet<Position> OrthogonallyReachable(TileMap tiles, Position from)
     {
         var seen = new HashSet<Position> { from };
@@ -15,7 +15,7 @@ internal static class GraphChecks
             foreach (var direction in new[] { Direction.North, Direction.East, Direction.South, Direction.West })
             {
                 var next = position.Step(direction);
-                if (tiles[next] == Tile.Floor && seen.Add(next))
+                if (tiles[next].IsWalkable() && seen.Add(next))
                 {
                     frontier.Enqueue(next);
                 }
@@ -46,25 +46,58 @@ internal static class GraphChecks
     }
 
     /// <summary>
-    /// The corridor networks actually carved: floor tiles outside every room, grouped by 8-way flood fill (the way
-    /// creatures move) that stops at room floor. For each network, the ids of the rooms whose floor it touches.
+    /// A room's floor as the tiles show it: every walkable tile reached by 8-way flood fill (the way creatures move)
+    /// from its bounds without passing through a doorway of the room graph. For a BSP room that is its bounds; for
+    /// a cave chamber, the whole irregular chamber.
+    /// </summary>
+    public static HashSet<Position> RoomFloor(FloorMap floor, Room room)
+    {
+        var doorways = floor.Rooms.Edges.SelectMany(edge => new[] { edge.DoorA, edge.DoorB }).ToHashSet();
+        var seen = new HashSet<Position>();
+        var frontier = new Queue<Position>();
+        for (var y = room.Bounds.Y; y < room.Bounds.Bottom; y++)
+        {
+            for (var x = room.Bounds.X; x < room.Bounds.Right; x++)
+            {
+                var position = new Position(x, y);
+                seen.Add(position);
+                frontier.Enqueue(position);
+            }
+        }
+
+        while (frontier.TryDequeue(out var position))
+        {
+            foreach (var direction in Enum.GetValues<Direction>())
+            {
+                var next = position.Step(direction);
+                if (floor.Tiles[next].IsWalkable() && !doorways.Contains(next) && seen.Add(next))
+                {
+                    frontier.Enqueue(next);
+                }
+            }
+        }
+
+        return seen;
+    }
+
+    /// <summary>
+    /// The corridor networks actually carved: walkable tiles outside every room's floor, grouped by 8-way flood fill
+    /// (the way creatures move) that stops at room floor. For each network, the ids of the rooms whose floor it
+    /// touches.
     /// </summary>
     public static List<SortedSet<int>> CorridorNetworks(FloorMap floor)
     {
         var roomAt = new Dictionary<Position, int>();
         foreach (var room in floor.Rooms.Rooms)
         {
-            for (var y = room.Bounds.Y; y < room.Bounds.Bottom; y++)
+            foreach (var position in RoomFloor(floor, room))
             {
-                for (var x = room.Bounds.X; x < room.Bounds.Right; x++)
-                {
-                    roomAt[new Position(x, y)] = room.Id;
-                }
+                roomAt[position] = room.Id;
             }
         }
 
         int? RoomAt(Position position) => roomAt.TryGetValue(position, out var id) ? id : null;
-        bool IsCorridor(Position position) => floor.Tiles[position] == Tile.Floor && RoomAt(position) is null;
+        bool IsCorridor(Position position) => floor.Tiles[position].IsWalkable() && RoomAt(position) is null;
 
         var seen = new HashSet<Position>();
         var networks = new List<SortedSet<int>>();
@@ -85,7 +118,7 @@ internal static class GraphChecks
                     foreach (var direction in Enum.GetValues<Direction>())
                     {
                         var next = position.Step(direction);
-                        if (RoomAt(next) is { } room && floor.Tiles[next] == Tile.Floor)
+                        if (RoomAt(next) is { } room)
                         {
                             touched.Add(room);
                         }
@@ -103,24 +136,24 @@ internal static class GraphChecks
         return networks;
     }
 
-    /// <summary>The floor tiles in a room's wall ring: its openings.</summary>
-    public static List<Position> Openings(TileMap tiles, Room room)
+    /// <summary>The walkable tiles next to a room's floor (8-way) that are not part of it: its openings.</summary>
+    public static List<Position> Openings(FloorMap floor, Room room)
     {
-        var bounds = room.Bounds;
-        var openings = new List<Position>();
-        for (var y = bounds.Y - 1; y <= bounds.Bottom; y++)
+        var inside = RoomFloor(floor, room);
+        var openings = new HashSet<Position>();
+        foreach (var position in inside)
         {
-            for (var x = bounds.X - 1; x <= bounds.Right; x++)
+            foreach (var direction in Enum.GetValues<Direction>())
             {
-                var position = new Position(x, y);
-                if (!bounds.Contains(position) && tiles[position] == Tile.Floor)
+                var next = position.Step(direction);
+                if (!inside.Contains(next) && floor.Tiles[next].IsWalkable())
                 {
-                    openings.Add(position);
+                    openings.Add(next);
                 }
             }
         }
 
-        return openings;
+        return [.. openings];
     }
 
     /// <summary>

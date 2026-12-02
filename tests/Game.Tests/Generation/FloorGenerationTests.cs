@@ -76,8 +76,8 @@ public class FloorGenerationTests
             var rooms = floor.Rooms.Rooms;
             Assert.All(floor.Rooms.Edges, edge =>
             {
-                Assert.Contains(edge.DoorA, Openings(floor.Tiles, rooms[edge.A]));
-                Assert.Contains(edge.DoorB, Openings(floor.Tiles, rooms[edge.B]));
+                Assert.Contains(edge.DoorA, Openings(floor, rooms[edge.A]));
+                Assert.Contains(edge.DoorB, Openings(floor, rooms[edge.B]));
             });
         }
     }
@@ -85,6 +85,19 @@ public class FloorGenerationTests
     /// <summary>Why the floor's corridors do not match its room graph, or null if they match exactly.</summary>
     private static string? PhysicalMismatch(FloorMap floor)
     {
+        // Each room's floor is its own: a room that ran into another without passing a doorway would share tiles.
+        var claimed = new Dictionary<Position, int>();
+        foreach (var room in floor.Rooms.Rooms)
+        {
+            foreach (var tile in RoomFloor(floor, room))
+            {
+                if (!claimed.TryAdd(tile, room.Id))
+                {
+                    return $"rooms {claimed[tile]} and {room.Id} share floor at {tile}";
+                }
+            }
+        }
+
         var networks = CorridorNetworks(floor);
         if (networks.FirstOrDefault(rooms => rooms.Count != 2) is { } odd)
         {
@@ -101,7 +114,7 @@ public class FloorGenerationTests
         foreach (var room in floor.Rooms.Rooms)
         {
             var degree = floor.Rooms.Edges.Count(edge => edge.A == room.Id || edge.B == room.Id);
-            var openings = Openings(floor.Tiles, room).Count;
+            var openings = Openings(floor, room).Count;
             if (openings != degree)
             {
                 return $"room {room.Id} has {openings} openings but {degree} corridors";
