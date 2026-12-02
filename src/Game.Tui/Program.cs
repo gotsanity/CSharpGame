@@ -1,5 +1,6 @@
 using Game.Core;
 using Game.Tui;
+using Game.Tui.Launch;
 using Terminal.Gui.App;
 
 // Usage: Game.Tui [--seed <number>]. Without --seed the player is offered seed entry or a random seed.
