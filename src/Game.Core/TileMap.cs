@@ -32,10 +32,9 @@ public sealed class TileMap : IEquatable<TileMap>
     /// <summary>A rectangular room: floor inside, wall on the outermost ring.</summary>
     public static TileMap Room(int width, int height)
     {
-        if (width < 3 || height < 3)
-        {
-            throw new ArgumentOutOfRangeException(nameof(width), "A room needs at least one floor tile inside its walls.");
-        }
+        // At least one floor tile inside the walls.
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 3, nameof(width));
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 3, nameof(height));
 
         var tiles = ImmutableArray.CreateBuilder<Tile>(width * height);
         for (var y = 0; y < height; y++)
@@ -58,5 +57,6 @@ public sealed class TileMap : IEquatable<TileMap>
 
     public override bool Equals(object? obj) => Equals(obj as TileMap);
 
-    public override int GetHashCode() => HashCode.Combine(Width, Height);
+    // Deterministic on purpose (ADR-0003): System.HashCode is seeded randomly per process.
+    public override int GetHashCode() => unchecked((Width * 397) ^ Height);
 }

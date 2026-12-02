@@ -11,3 +11,17 @@ T:System.Threading.Timer;The simulation reads no wall-clock time (ADR-0003). The
 T:System.Timers.Timer;The simulation reads no wall-clock time (ADR-0003). The front end advances the clock.
 T:System.Random;All randomness comes from the run's seeded GameRandom (ADR-0003).
 T:System.Guid;Guids are a hidden source of randomness (ADR-0003).
+T:System.Security.Cryptography.RandomNumberGenerator;All randomness comes from the run's seeded GameRandom (ADR-0003).
+T:System.HashCode;HashCode is seeded randomly per process; hashes in the simulation must be deterministic (ADR-0003).
+M:System.String.GetHashCode;String hashes are randomized per process; hashes in the simulation must be deterministic (ADR-0003).
+M:System.String.GetHashCode(System.StringComparison);String hashes are randomized per process; hashes in the simulation must be deterministic (ADR-0003).
+T:System.Threading.Tasks.Parallel;Simulation updates never run in parallel (ADR-0003).
+M:System.Threading.Tasks.Task.Delay(System.Int32);The simulation never waits on real time (ADR-0003). The front end advances the clock.
+M:System.Threading.Tasks.Task.Delay(System.Int32,System.Threading.CancellationToken);The simulation never waits on real time (ADR-0003). The front end advances the clock.
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan);The simulation never waits on real time (ADR-0003). The front end advances the clock.
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.Threading.CancellationToken);The simulation never waits on real time (ADR-0003). The front end advances the clock.
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.TimeProvider);The simulation never waits on real time (ADR-0003). The front end advances the clock.
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.TimeProvider,System.Threading.CancellationToken);The simulation never waits on real time (ADR-0003). The front end advances the clock.
+M:System.Threading.Thread.Sleep(System.Int32);The simulation never waits on real time (ADR-0003). The front end advances the clock.
+M:System.Threading.Thread.Sleep(System.TimeSpan);The simulation never waits on real time (ADR-0003). The front end advances the clock.
+T:System.Threading.PeriodicTimer;The simulation reads no wall-clock time (ADR-0003). The front end advances the clock.
