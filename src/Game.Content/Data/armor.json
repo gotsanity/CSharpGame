@@ -1,0 +1,23 @@
+{
+  // Transcribed from the SRD 5.2.1 Armor table, p. 92 (CC-BY-4.0); see NOTICE.md.
+  // armorClass is the base AC (for the Shield, its bonus). Weight and cost arrive with encumbrance and loot.
+  "armor": [
+    { "id": "leather-armor", "name": "Leather Armor", "srdPage": 92, "category": "light", "armorClass": 11 },
+    { "id": "studded-leather-armor", "name": "Studded Leather Armor", "srdPage": 92, "category": "light", "armorClass": 12 },
+    { "id": "hide-armor", "name": "Hide Armor", "srdPage": 92, "category": "medium", "armorClass": 12, "maxDexterityBonus": 2 },
+    { "id": "chain-shirt", "name": "Chain Shirt", "srdPage": 92, "category": "medium", "armorClass": 13, "maxDexterityBonus": 2 },
+    {
+      "id": "scale-mail", "name": "Scale Mail", "srdPage": 92, "category": "medium", "armorClass": 14, "maxDexterityBonus": 2,
+      "stealthDisadvantage": true
+    },
+    {
+      "id": "chain-mail", "name": "Chain Mail", "srdPage": 92, "category": "heavy", "armorClass": 16,
+      "strengthRequirement": 13, "stealthDisadvantage": true
+    },
+    {
+      "id": "plate-armor", "name": "Plate Armor", "srdPage": 92, "category": "heavy", "armorClass": 18,
+      "strengthRequirement": 15, "stealthDisadvantage": true
+    },
+    { "id": "shield", "name": "Shield", "srdPage": 92, "category": "shield", "armorClass": 2 }
+  ]
+}
