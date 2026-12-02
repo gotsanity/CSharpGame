@@ -24,6 +24,7 @@ public sealed class Run
 
     private readonly ulong _seed;
     private readonly RunSetup? _setup;
+    private readonly Character? _character;
     private readonly ContentFingerprint? _content;
     private readonly World _world;
     private readonly SortedDictionary<long, List<Command>> _pending = [];
@@ -32,10 +33,11 @@ public sealed class Run
     private readonly IReadOnlyList<GameEvent> _eventsView;
     private long _tick;
 
-    private Run(ulong seed, RunSetup? setup, ContentCatalog content)
+    private Run(ulong seed, RunSetup? setup, ContentCatalog content, Character? character)
     {
         _seed = seed;
         _setup = setup;
+        _character = character;
         _content = FingerprintOf(content);
         _eventsView = _events.AsReadOnly();
         var random = new GameRandom(seed);
@@ -46,18 +48,28 @@ public sealed class Run
             _world = new World(floor, seed, _events, random);
             var start = floor.Start;
 
-            // The player sets out with a lit torch, and no darkvision until species exist.
-            var player = _world.AddCreature(start, PlayerSpeedFeet, loadout, carriesLitTorch: true);
+            // The player sets out with a lit torch, and its character's Speed and darkvision (from its species) if it has one.
+            var player = _world.AddCreature(
+                start, character?.SpeedFeet ?? PlayerSpeedFeet, loadout, character?.DarkvisionFeet ?? 0, carriesLitTorch: true);
             _world.SetViewer(player);
             PlayerId = player.Id;
         }
         else
         {
             _world = new World(setup.Map, _events, random);
-            foreach (var creature in setup.Creatures)
+            for (var i = 0; i < setup.Creatures.Count; i++)
             {
+                // A character's Speed and darkvision replace the setup's for the player, the first creature.
+                var creature = setup.Creatures[i];
+                var played = i == 0 ? character : null;
                 var stats = creature.Monster is { } monster ? CombatStats.Of(monster) : loadout;
-                _world.AddCreature(creature.Position, creature.SpeedFeet, stats, creature.DarkvisionFeet, creature.CarriesLitTorch, creature.Monster);
+                _world.AddCreature(
+                    creature.Position,
+                    played?.SpeedFeet ?? creature.SpeedFeet,
+                    stats,
+                    played?.DarkvisionFeet ?? creature.DarkvisionFeet,
+                    creature.CarriesLitTorch,
+                    creature.Monster);
             }
 
             var player = _world.Creature(new CreatureId(1));
@@ -87,14 +99,30 @@ public sealed class Run
     /// one monster from it and puts it on a free floor tile, at least <see cref="MonsterStartDistanceTiles"/> from
     /// the player where the floor allows.
     /// </summary>
-    public static Run Create(ulong seed, RunSetup? setup, ContentCatalog? content)
+    public static Run Create(ulong seed, RunSetup? setup, ContentCatalog? content) => Create(seed, setup, content, character: null);
+
+    /// <summary>
+    /// Creates a run as <see cref="Create(ulong, RunSetup?, ContentCatalog?)"/> does, with the player playing a created
+    /// character (null for the plain player): the player takes the character's Speed and darkvision, the snapshot
+    /// shows the character, and the record keeps it for replay. Throws if the character was not created from this
+    /// content by <see cref="CharacterCreation.Create"/> (a character always needs content).
+    /// </summary>
+    public static Run Create(ulong seed, RunSetup? setup, ContentCatalog? content, Character? character)
     {
         if (setup is not null)
         {
             Validate(setup);
         }
 
-        return new(seed, setup, content ?? ContentCatalog.Empty);
+        content ??= ContentCatalog.Empty;
+        if (character is not null && CharacterCreation.Create(content, character.Choices).Character != character)
+        {
+            throw new ArgumentException(
+                "The character was not created from this content; create it with CharacterCreation.Create from the run's content.",
+                nameof(character));
+        }
+
+        return new(seed, setup, content, character);
     }
 
     /// <summary>
@@ -127,7 +155,7 @@ public sealed class Run
 
         // Each command is submitted when the replay reaches its tick, as it was in the live run, so it is checked
         // against the creatures issued by then; a creature that appears partway through a run is no exception.
-        var run = Create(record.Seed, record.Setup, content);
+        var run = Create(record.Seed, record.Setup, content, record.Character);
         foreach (var command in record.Commands)
         {
             run.AdvanceTo(command.Tick);
@@ -169,7 +197,7 @@ public sealed class Run
     /// <see cref="Replay(RunRecord, ContentCatalog?)"/>, given the same content, to reproduce this run exactly (ADR-0003).
     /// The record pins that content by fingerprint. Commands queued for later ticks are not included.
     /// </summary>
-    public RunRecord Record() => new(_seed, new ValueList<Command>(_inputLog), _tick, _setup, _content);
+    public RunRecord Record() => new(_seed, new ValueList<Command>(_inputLog), _tick, _setup, _content, _character);
 
     /// <summary>
     /// Queue a command. Throws, and queues nothing, if its tick has already been processed or it cannot
@@ -210,6 +238,7 @@ public sealed class Run
             Keys = _world.SnapshotKeys(),
             KeysHeld = _world.SnapshotKeysHeld(),
             SpecialRooms = _world.SnapshotSpecialRooms(),
+            Character = _character,
         };
 
     /// <summary>A run without content (or with empty content) records no fingerprint.</summary>

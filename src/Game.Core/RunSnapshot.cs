@@ -46,6 +46,12 @@ public sealed record RunSnapshot(
     /// <summary>Whether the run is over: the player has died, and the world has stopped.</summary>
     public bool Ended { get; init; }
 
+    /// <summary>
+    /// The created character the player plays: class, species, background, ability scores, hit point maximum, Armor
+    /// Class, feats and starting equipment. Null for a run created without one.
+    /// </summary>
+    public Character? Character { get; init; }
+
     /// <summary>The other living creatures the player can see right now, in id order.</summary>
     public IEnumerable<CreatureSnapshot> VisibleCreatures => Creatures.Where(c => c.Id != PlayerId && !c.IsDead && Sight.CanSee(c.Position));
 
