@@ -15,7 +15,7 @@ public sealed record KeyBindingsResult(KeyBindings Bindings, IReadOnlyList<strin
 /// A keybindings file is a JSON object from action names to key names, and only needs the actions it changes:
 /// <code>{ "inventory": "B", "cycleTarget": "Space", "pause": "P" }</code>
 /// Action names are the <see cref="KeyAction"/> names in camelCase (any case is accepted). A key name is a single
-/// character (letters ignore case), <c>Space</c> or <c>Tab</c>. Comments and trailing commas are allowed. A file
+/// character (letters ignore case; 1 to 9 belong to the quick bar), <c>Space</c> or <c>Tab</c>. Comments and trailing commas are allowed. A file
 /// with any error is rejected as a whole, so a half-applied layout never surprises the player.
 /// </remarks>
 public sealed class KeyBindings
@@ -31,9 +31,15 @@ public sealed class KeyBindings
 
     public static KeyBindings Default { get; } = new(new Dictionary<KeyAction, char>(DefaultKeys.Layout));
 
-    /// <summary>Where the game looks for the player's keybindings file, next to the rest of its user config.</summary>
-    public static string DefaultPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CSharpGame", "keybindings.json");
+    /// <summary>
+    /// Where the game looks for the player's keybindings file, next to the rest of its user config; null if this
+    /// system has no user config folder, in which case the defaults apply.
+    /// </summary>
+    public static string? DefaultPath { get; } = FileIn(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+
+    /// <summary>The keybindings file in a user config folder; null if there is no folder (an empty path).</summary>
+    public static string? FileIn(string configFolder) =>
+        string.IsNullOrEmpty(configFolder) ? null : Path.Combine(configFolder, "CSharpGame", "keybindings.json");
 
     /// <summary>
     /// Reads a keybindings file. A missing file means the defaults; an unreadable or invalid one means the
@@ -119,14 +125,15 @@ public sealed class KeyBindings
     /// <summary>The movement and pause keys, for the status bar.</summary>
     public string HelpText(bool chorded)
     {
-        var orthogonal = Names(KeyAction.MoveNorth, KeyAction.MoveWest, KeyAction.MoveSouth, KeyAction.MoveEast);
+        var orthogonal = KeyNames(KeyAction.MoveNorth, KeyAction.MoveWest, KeyAction.MoveSouth, KeyAction.MoveEast);
         var pause = $"{KeyName(KeyFor(KeyAction.Pause))} pause";
         return chorded
             ? $"Hold {orthogonal} to move, two at once for diagonals · {pause}"
-            : $"{orthogonal} move · {Names(KeyAction.MoveNorthWest, KeyAction.MoveNorthEast, KeyAction.MoveSouthWest, KeyAction.MoveSouthEast)} diagonals · {pause}";
+            : $"{orthogonal} move · {KeyNames(KeyAction.MoveNorthWest, KeyAction.MoveNorthEast, KeyAction.MoveSouthWest, KeyAction.MoveSouthEast)} diagonals · {pause}";
     }
 
-    private string Names(params KeyAction[] actions) => string.Join('/', actions.Select(a => KeyName(KeyFor(a))));
+    /// <summary>The keys for some actions as the player reads them, e.g. "W/A/S/D".</summary>
+    public string KeyNames(params KeyAction[] actions) => string.Join('/', actions.Select(a => KeyName(KeyFor(a))));
 
     private static char Normalize(char key) => char.ToUpperInvariant(key);
 
@@ -169,19 +176,22 @@ public sealed class KeyBindings
                 continue;
             }
 
+            if (key is >= '1' and <= '9')
+            {
+                errors.Add($"{key} is reserved for the quick bar (keys 1 to 9), so \"{actionName}\" cannot use it.");
+                continue;
+            }
+
             keys[action] = key;
         }
 
-        // Clashes are only meaningful once every key name is known to be good.
-        if (errors.Count == 0)
+        // Among the keys that did parse; an action whose key was rejected keeps its default here.
+        var clashes = keys.GroupBy(pair => pair.Value).Where(g => g.Count() > 1).OrderBy(g => g.Min(pair => pair.Key));
+        foreach (var clash in clashes)
         {
-            var clashes = keys.GroupBy(pair => pair.Value).Where(g => g.Count() > 1).OrderBy(g => g.Min(pair => pair.Key));
-            foreach (var clash in clashes)
-            {
-                var actions = clash.Select(pair => pair.Key).Order().Select(ActionName).ToList();
-                var who = actions.Count == 2 ? $"both {actions[0]} and {actions[1]}" : string.Join(", ", actions);
-                errors.Add($"{KeyName(clash.Key)} is bound to {who}. Each key can do only one thing.");
-            }
+            var actions = clash.Select(pair => pair.Key).Order().Select(ActionName).ToList();
+            var who = actions.Count == 2 ? $"both {actions[0]} and {actions[1]}" : string.Join(", ", actions);
+            errors.Add($"{KeyName(clash.Key)} is bound to {who}. Each key can do only one thing.");
         }
 
         return errors.Count == 0 ? new KeyBindingsResult(new KeyBindings(keys), []) : new KeyBindingsResult(Default, errors);

@@ -8,7 +8,7 @@ public class KeyReleaseTranslationTests
 {
     private static readonly CreatureId Player = new(1);
 
-    private static InputTranslator WithReleases() => new(Player, terminalReportsKeyReleases: true);
+    private static InputTranslator WithReleases() => new(Player, chorded: true);
 
     [Fact]
     public void Pause_then_a_quick_unpause_both_take_effect()

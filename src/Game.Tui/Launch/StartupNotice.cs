@@ -14,14 +14,14 @@ public static class StartupNotice
     {
         ArgumentNullException.ThrowIfNull(keys);
         var bindings = keys.Bindings;
-        string Keys(params KeyAction[] actions) => string.Join('/', actions.Select(a => KeyBindings.KeyName(bindings.KeyFor(a))));
-
-        var orthogonal = Keys(KeyAction.MoveNorth, KeyAction.MoveWest, KeyAction.MoveSouth, KeyAction.MoveEast);
+        var orthogonal = bindings.KeyNames(KeyAction.MoveNorth, KeyAction.MoveWest, KeyAction.MoveSouth, KeyAction.MoveEast);
         var text = chorded
             ? "Chorded movement is on: your terminal reports key releases.\n"
-              + $"Hold {orthogonal} to move, two at once for diagonals ({Keys(KeyAction.MoveNorth)}+{Keys(KeyAction.MoveEast)} is northeast)."
+              + $"Hold {orthogonal} to move, two at once for diagonals "
+              + $"({bindings.KeyNames(KeyAction.MoveNorth)}+{bindings.KeyNames(KeyAction.MoveEast)} is northeast)."
             : "Fallback movement is on: your terminal does not report key releases.\n"
-              + $"{orthogonal} move, {Keys(KeyAction.MoveNorthWest, KeyAction.MoveNorthEast, KeyAction.MoveSouthWest, KeyAction.MoveSouthEast)} move diagonally.";
+              + $"{orthogonal} move, "
+              + $"{bindings.KeyNames(KeyAction.MoveNorthWest, KeyAction.MoveNorthEast, KeyAction.MoveSouthWest, KeyAction.MoveSouthEast)} move diagonally.";
 
         if (keys.Errors.Count > 0)
         {

@@ -7,7 +7,7 @@ public class FallbackTranslationTests
 {
     private static readonly CreatureId Player = new(1);
 
-    private static InputTranslator Fallback() => new(Player, terminalReportsKeyReleases: false);
+    private static InputTranslator Fallback() => new(Player, chorded: false);
 
     [Theory]
     [InlineData('W', Direction.North)]
@@ -87,5 +87,43 @@ public class FallbackTranslationTests
 
         Assert.Equal([new TogglePauseCommand(0)], commands);
         Assert.Equal([new TogglePauseCommand(30)], translator.Translate(KeyInput.Down(' '), tick: 30).Commands);
+    }
+
+    [Fact]
+    public void Releasing_everything_stops_a_held_move()
+    {
+        var translator = Fallback();
+        translator.Translate(KeyInput.Down('D'), tick: 0);
+
+        Assert.Equal([new StopCommand(2, Player)], translator.ReleaseAll(tick: 2));
+        Assert.Empty(translator.Update(tick: 20));
+        Assert.Empty(translator.ReleaseAll(tick: 21));
+    }
+
+    [Theory]
+    [InlineData(KeyTransition.Up)]
+    [InlineData(KeyTransition.Repeat)]
+    public void A_key_release_or_flagged_repeat_switches_to_chord_mode(KeyTransition transition)
+    {
+        var translator = Fallback();
+        Assert.False(translator.Chorded);
+
+        translator.Translate(new KeyInput('K', transition), tick: 0);
+
+        Assert.True(translator.Chorded);
+        translator.Translate(KeyInput.Down('W'), tick: 1);
+        Assert.Equal([new MoveCommand(2, Player, Direction.NorthEast)], translator.Translate(KeyInput.Down('D'), tick: 2).Commands);
+        Assert.Empty(translator.Update(tick: 50));
+    }
+
+    [Fact]
+    public void A_move_held_when_the_mode_switches_stops_on_its_release()
+    {
+        var translator = Fallback();
+        translator.Translate(KeyInput.Down('W'), tick: 0);
+
+        Assert.Empty(translator.Translate(KeyInput.Repeat('W'), tick: 5).Commands);
+        Assert.Empty(translator.Update(tick: 30));
+        Assert.Equal([new StopCommand(31, Player)], translator.Translate(KeyInput.Up('W'), tick: 31).Commands);
     }
 }

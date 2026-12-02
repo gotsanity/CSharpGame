@@ -13,8 +13,8 @@ public class KeyBindingsFileTests
         {
           "moveNorth": "K", "moveNorthEast": "L", "moveEast": "M", "moveSouthEast": "N",
           "moveSouth": "U", "moveSouthWest": "B", "moveWest": "J", "moveNorthWest": "Y",
-          "pause": "P", "inventory": "1", "cast": "2", "pickUp": "3", "openClose": "4",
-          "hide": "5", "search": "6", "rest": "7", "stairs": "8", "cycleTarget": "0"
+          "pause": "P", "inventory": "V", "cast": "0", "pickUp": ";", "openClose": ",",
+          "hide": ".", "search": "/", "rest": "[", "stairs": "]", "cycleTarget": "-"
         }
         """;
 
@@ -22,8 +22,8 @@ public class KeyBindingsFileTests
     {
         // new key, old key
         { 'K', 'W' }, { 'L', 'E' }, { 'M', 'D' }, { 'N', 'C' }, { 'U', 'S' }, { 'B', 'Z' }, { 'J', 'A' }, { 'Y', 'Q' },
-        { 'P', ' ' }, { '1', 'I' }, { '2', 'F' }, { '3', 'G' }, { '4', 'O' }, { '5', 'H' }, { '6', 'X' }, { '7', 'R' },
-        { '8', 'T' }, { '0', '\t' },
+        { 'P', ' ' }, { 'V', 'I' }, { '0', 'F' }, { ';', 'G' }, { ',', 'O' }, { '.', 'H' }, { '/', 'X' }, { '[', 'R' },
+        { ']', 'T' }, { '-', '\t' },
     };
 
     [Theory]
@@ -33,20 +33,20 @@ public class KeyBindingsFileTests
         var bindings = Parsed(EveryActionRemapped);
 
         // What the old key did under the defaults, the new key does now; the old key does nothing.
-        var expected = new InputTranslator(Player, terminalReportsKeyReleases: false).Translate(KeyInput.Down(oldKey), tick: 9);
-        var remapped = new InputTranslator(Player, terminalReportsKeyReleases: false, bindings);
+        var expected = new InputTranslator(Player, chorded: false).Translate(KeyInput.Down(oldKey), tick: 9);
+        var remapped = new InputTranslator(Player, chorded: false, bindings);
 
         Assert.False(expected.IsEmpty);
         var actual = remapped.Translate(KeyInput.Down(newKey), tick: 9);
         Assert.Equal(expected.Commands, actual.Commands);
         Assert.Equal(expected.Menus, actual.Menus);
-        Assert.True(new InputTranslator(Player, terminalReportsKeyReleases: false, bindings).Translate(KeyInput.Down(oldKey), tick: 9).IsEmpty);
+        Assert.False(new InputTranslator(Player, chorded: false, bindings).Translate(KeyInput.Down(oldKey), tick: 9).Bound);
     }
 
     [Fact]
     public void Remapped_movement_keys_chord()
     {
-        var translator = new InputTranslator(Player, terminalReportsKeyReleases: true, Parsed(EveryActionRemapped));
+        var translator = new InputTranslator(Player, chorded: true, Parsed(EveryActionRemapped));
         translator.Translate(KeyInput.Down('k'), tick: 0);
 
         Assert.Equal([new MoveCommand(1, Player, Direction.NorthEast)], translator.Translate(KeyInput.Down('m'), tick: 1).Commands);
@@ -114,6 +114,8 @@ public class KeyBindingsFileTests
     [InlineData("""{ "inventory": "K", "inventory": "L" }""", "\"inventory\" is bound more than once")]
     [InlineData("""{ "inventory": "W" }""", "W is bound to both moveNorth and inventory")]
     [InlineData("""{ "rest": "K", "hide": "k" }""", "K is bound to both hide and rest")]
+    [InlineData("""{ "inventory": "1" }""", "1 is reserved for the quick bar")]
+    [InlineData("""{ "rest": "9" }""", "9 is reserved for the quick bar")]
     public void An_invalid_file_is_reported_and_the_defaults_kept(string json, string expectedError)
     {
         var result = KeyBindings.Parse(json);
@@ -125,9 +127,10 @@ public class KeyBindingsFileTests
     [Fact]
     public void Every_problem_in_a_file_is_reported_at_once()
     {
-        var result = KeyBindings.Parse("""{ "jump": "J", "inventory": "Ctrl+I" }""");
+        var result = KeyBindings.Parse("""{ "jump": "J", "inventory": "Ctrl+I", "rest": "W" }""");
 
-        Assert.Equal(2, result.Errors.Count);
+        Assert.Equal(3, result.Errors.Count);
+        Assert.Contains(result.Errors, error => error.Contains("W is bound to both moveNorth and rest", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -163,6 +166,13 @@ public class KeyBindingsFileTests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void Without_a_user_config_folder_there_is_no_keybindings_file()
+    {
+        Assert.Null(KeyBindings.FileIn(""));
+        Assert.Equal(Path.Combine("config", "CSharpGame", "keybindings.json"), KeyBindings.FileIn("config"));
     }
 
     private static KeyBindings Parsed(string json)

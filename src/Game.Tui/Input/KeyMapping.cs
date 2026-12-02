@@ -8,11 +8,12 @@ internal static class KeyMapping
 {
     /// <summary>
     /// Whether the terminal reports key releases (and flags repeats): the kitty keyboard protocol's
-    /// ReportEventTypes flag. Without it the translator runs in fallback mode.
+    /// ReportEventTypes flag. Null while the driver has no answer from the terminal yet.
     /// </summary>
-    public static bool TerminalReportsKeyReleases(IDriver? driver) =>
-        driver?.KittyKeyboardCapabilities is { IsSupported: true } kitty
-        && kitty.Flags.HasFlag(KittyKeyboardFlags.ReportEventTypes);
+    public static bool? ReportsKeyReleases(IDriver? driver) =>
+        driver?.KittyKeyboardCapabilities is not { } kitty
+            ? null
+            : kitty.IsSupported && kitty.Flags.HasFlag(KittyKeyboardFlags.ReportEventTypes);
 
     public static KeyInput? ToKeyInput(Key key)
     {
@@ -23,13 +24,24 @@ internal static class KeyMapping
             _ => KeyTransition.Down,
         };
 
-        // Tab is not printable, but it is bindable (cycle targets); Shift+Tab and other modified Tabs are not.
-        if (key.KeyCode == KeyCode.Tab)
+        // A release is never dropped, whatever modifiers were down when it came: losing one would strand a held
+        // movement key. Ctrl or Alt chords are otherwise not game keys.
+        if (transition == KeyTransition.Up)
         {
-            return new KeyInput('	', transition);
+            key = key.NoCtrl.NoAlt;
+        }
+        else if (key.IsCtrl || key.IsAlt)
+        {
+            return null;
         }
 
-        if (key.IsCtrl || key.IsAlt || !key.TryGetPrintableRune(out var rune) || !rune.IsBmp)
+        // Tab is not printable, but it is bindable (cycle targets); Shift+Tab is not.
+        if (key.KeyCode == KeyCode.Tab)
+        {
+            return new KeyInput('\t', transition);
+        }
+
+        if (!key.TryGetPrintableRune(out var rune) || !rune.IsBmp)
         {
             return null;
         }

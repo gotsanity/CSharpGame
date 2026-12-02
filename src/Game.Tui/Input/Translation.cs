@@ -2,17 +2,18 @@ using Game.Core;
 
 namespace Game.Tui.Input;
 
-/// <summary>A front-end screen a key can open. Opening one does not pause the world.</summary>
-public enum Menu
-{
-    Inventory,
-    Cast,
-}
-
 /// <summary>What one key event turned into: commands for the simulation, and menus for the front end to open.</summary>
-public sealed record Translation(IReadOnlyList<Command> Commands, IReadOnlyList<Menu> Menus)
+/// <param name="Bound">
+/// Whether the key is bound to an action. A bound key's events all belong to the game, even those that do
+/// nothing (releases, repeats), so the front end must not also act on them.
+/// </param>
+public sealed record Translation(IReadOnlyList<Command> Commands, IReadOnlyList<Menu> Menus, bool Bound = true)
 {
-    public static Translation None { get; } = new([], []);
+    /// <summary>A key that is not bound to anything.</summary>
+    public static Translation Unbound { get; } = new([], [], Bound: false);
+
+    /// <summary>A bound key whose event does nothing, such as a repeat or a release.</summary>
+    public static Translation Nothing { get; } = new([], []);
 
     public bool IsEmpty => Commands.Count == 0 && Menus.Count == 0;
 

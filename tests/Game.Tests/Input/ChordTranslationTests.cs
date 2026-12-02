@@ -8,7 +8,7 @@ public class ChordTranslationTests
 {
     private static readonly CreatureId Player = new(1);
 
-    private static InputTranslator Chorded() => new(Player, terminalReportsKeyReleases: true);
+    private static InputTranslator Chorded() => new(Player, chorded: true);
 
     [Theory]
     [InlineData('W', Direction.North)]
@@ -103,6 +103,31 @@ public class ChordTranslationTests
 
         Assert.Equal([new MoveCommand(0, Player, Direction.NorthWest)], translator.Translate(KeyInput.Down('q'), tick: 0).Commands);
         Assert.Equal([new MoveCommand(1, Player, Direction.North)], translator.Translate(KeyInput.Down('D'), tick: 1).Commands);
+    }
+
+    [Fact]
+    public void Releasing_everything_stops_and_forgets_the_held_keys()
+    {
+        var translator = Chorded();
+        translator.Translate(KeyInput.Down('W'), tick: 0);
+        translator.Translate(KeyInput.Down('D'), tick: 0);
+
+        Assert.Equal([new StopCommand(5, Player)], translator.ReleaseAll(tick: 5));
+
+        // The real releases, if they ever arrive, change nothing; a fresh press starts from scratch.
+        Assert.Empty(translator.Translate(KeyInput.Up('W'), tick: 6).Commands);
+        Assert.Equal([new MoveCommand(7, Player, Direction.East)], translator.Translate(KeyInput.Down('D'), tick: 7).Commands);
+    }
+
+    [Fact]
+    public void Releasing_everything_when_nothing_is_held_does_nothing()
+    {
+        var translator = Chorded();
+        Assert.Empty(translator.ReleaseAll(tick: 0));
+
+        translator.Translate(KeyInput.Down('W'), tick: 1);
+        translator.Translate(KeyInput.Down('S'), tick: 1);
+        Assert.Empty(translator.ReleaseAll(tick: 2));
     }
 
     [Fact]

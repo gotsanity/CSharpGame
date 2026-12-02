@@ -54,7 +54,7 @@ The screen is split into panels:
 - Messages are colored by type: damage taken, damage dealt, and status changes.
 
 ### Movement
-Which mode the game uses depends on whether the terminal reports key releases. The game shows the mode at startup.
+Which mode the game uses depends on whether the terminal reports key releases. The game shows the mode at startup, waiting up to half a second for the terminal to answer, and switches to chord mode if a key release arrives later.
 - **Chord mode** is used when the terminal supports the kitty keyboard protocol's key-release events (Windows Terminal, kitty, WezTerm and others):
   - The game keeps a set of held keys.
   - Each movement tick, the held WASD keys add up to a direction (W+D means northeast).
@@ -67,7 +67,7 @@ Which mode the game uses depends on whether the terminal reports key releases. T
 All bindings can be changed in `keybindings.json`, in the user config folder (`%APPDATA%\CSharpGame` on Windows, `~/.config/CSharpGame` elsewhere).
 - The file is a JSON object from action names to keys, and lists only the actions it changes, for example `{ "inventory": "B", "cycleTarget": "Space" }`.
 - The actions are `moveNorth`, `moveNorthEast`, `moveEast`, `moveSouthEast`, `moveSouth`, `moveSouthWest`, `moveWest`, `moveNorthWest`, `pause`, `inventory`, `cast`, `pickUp`, `openClose`, `hide`, `search`, `rest`, `stairs` and `cycleTarget`.
-- A key is a single character, `Space` or `Tab`. Each key can do only one thing.
+- A key is a single character, `Space` or `Tab`. Each key can do only one thing, and `1`–`9` are reserved for the quick bar.
 - A file with any error is not used at all: the startup notice lists every problem and the default keys apply.
 
 | Key | Action |

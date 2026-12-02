@@ -20,8 +20,13 @@ internal sealed class GameWindow : Window
 
     private readonly IApplication _app;
     private readonly Run _run;
+    private const int FlashTicks = 5 * Run.TicksPerSecond;
+
     private readonly InputTranslator _input;
-    private readonly string _keyHelp;
+    private readonly KeyBindings _bindings;
+    private string _keyHelp;
+    private string? _flash;
+    private long _flashUntilTick;
     private readonly RealTimeClock _clock = new();
     private readonly TickPacer _pacer = new();
     private readonly MapView _map;
@@ -34,6 +39,7 @@ internal sealed class GameWindow : Window
         _app = app;
         _run = run;
         _input = new InputTranslator(run.PlayerId, chorded, bindings);
+        _bindings = bindings;
         _keyHelp = bindings.HelpText(chorded);
         Title = "CSharpGame";
 
@@ -46,6 +52,20 @@ internal sealed class GameWindow : Window
 
         app.Keyboard.KeyDown += OnKey;
         app.Keyboard.KeyUp += OnKey;
+        HasFocusChanged += (_, e) =>
+        {
+            if (!e.NewValue)
+            {
+                ReleaseHeldKeys();
+            }
+        };
+        IsModalChanged += (_, e) =>
+        {
+            if (!e.Value)
+            {
+                ReleaseHeldKeys();
+            }
+        };
         _frameTimer = app.AddTimeout(FrameInterval, OnFrame);
     }
 
@@ -71,13 +91,41 @@ internal sealed class GameWindow : Window
             return;
         }
 
+        // Keyboard events are app-wide; while a dialog is over the game, its keys are not the game's.
+        if (_app.TopRunnableView != this)
+        {
+            return;
+        }
+
+        var wasChorded = _input.Chorded;
         var translation = _input.Translate(input, _run.Snapshot().Tick);
-        foreach (var command in translation.Commands)
+        Submit(translation.Commands);
+        if (_input.Chorded != wasChorded)
+        {
+            // The driver delivered a key release after all: say so, and show the chord-mode help from now on.
+            _keyHelp = _bindings.HelpText(chorded: true);
+            Flash("Key releases detected: chorded movement is on.");
+        }
+
+        key.Handled = translation.Bound;
+    }
+
+    /// <summary>Key releases can go missing while the game is not receiving keys; stop rather than run on.</summary>
+    private void ReleaseHeldKeys() => Submit(_input.ReleaseAll(_run.Snapshot().Tick));
+
+    private void Submit(IReadOnlyList<Game.Core.Command> commands)
+    {
+        foreach (var command in commands)
         {
             _run.Submit(command);
         }
+    }
 
-        key.Handled = !translation.IsEmpty;
+    private void Flash(string message)
+    {
+        _flash = message;
+        _flashUntilTick = _run.Snapshot().Tick + FlashTicks;
+        _status.Text = StatusText(_run.Snapshot());
     }
 
     private bool OnFrame()
@@ -118,12 +166,15 @@ internal sealed class GameWindow : Window
         return true;
     }
 
+    /// <summary>A flashed message while it lasts, otherwise the key help.</summary>
+    private string Hint(long tick) => _flash is { } flash && tick < _flashUntilTick ? flash : $"{_keyHelp} · Esc quit";
+
     private string StatusText(RunSnapshot snapshot)
     {
         var seconds = snapshot.WorldTick / Run.TicksPerSecond;
         var state = snapshot.Paused ? "PAUSED" : "      ";
         var torchSeconds = (snapshot.Player.TorchTicksLeft + Run.TicksPerSecond - 1) / Run.TicksPerSecond;
         var torch = torchSeconds > 0 ? $"Torch {torchSeconds / 60:00}:{torchSeconds % 60:00}" : "No light   ";
-        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {_keyHelp} · Esc quit";
+        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
     }
 }

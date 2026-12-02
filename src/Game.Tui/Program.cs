@@ -24,8 +24,8 @@ if (seed is null)
 }
 
 // The keys come from the player's keybindings file, if there is one; a bad file is reported, not fatal.
-var keys = KeyBindings.Load(KeyBindings.DefaultPath);
-var chorded = KeyMapping.TerminalReportsKeyReleases(app.Driver);
+var keys = KeyBindings.DefaultPath is { } path ? KeyBindings.Load(path) : new KeyBindingsResult(KeyBindings.Default, []);
+var chorded = KeyboardDetection.Chorded(app);
 StartupNotice.Show(app, chorded, keys);
 
 using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content), keys.Bindings, chorded);
