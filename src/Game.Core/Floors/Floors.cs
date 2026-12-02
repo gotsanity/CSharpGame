@@ -19,12 +19,56 @@ public static class Floors
         return new GameRandom(runSeed ^ ((ulong)floorNumber * 0xD1B54A32D192ED03UL)).NextUInt64();
     }
 
-    /// <summary>The generator for a floor. Only BSP exists so far; the weighted choice per floor comes with MST and caves.</summary>
-    public static GeneratorType GeneratorFor(int floorNumber) => GeneratorType.Bsp;
+    // Mixed into the floor seed so the choice of generator draws apart from the generator's own draws.
+    private const ulong GeneratorSalt = 0x6A09E667F3BCC909UL;
+
+    /// <summary>
+    /// The generator for floor <paramref name="floorNumber"/> of the run with seed <paramref name="runSeed"/>: a
+    /// weighted random choice (<see cref="GeneratorWeights"/>) drawn from the floor's seed, so it is fixed by the
+    /// run seed and floor number.
+    /// </summary>
+    public static GeneratorType GeneratorFor(ulong runSeed, int floorNumber)
+    {
+        var weights = GeneratorWeights(floorNumber);
+        var random = new GameRandom(Seed(runSeed, floorNumber) ^ GeneratorSalt);
+        var roll = random.NextInt(0, weights.Values.Sum());
+
+        // In enum order, a stable order (ADR-0003).
+        foreach (var generator in Enum.GetValues<GeneratorType>())
+        {
+            roll -= weights[generator];
+            if (roll < 0)
+            {
+                return generator;
+            }
+        }
+
+        throw new InvalidOperationException("The weights do not cover the roll.");
+    }
+
+    /// <summary>
+    /// How likely each generator is on a floor, as weights out of 100. Caves take 10 on floor 1 and 5 more each
+    /// floor down, to 50 on floor 9; BSP and MST rooms split the rest evenly, BSP taking any odd one. Floor 10 is
+    /// always room-based, for its boss arena.
+    /// </summary>
+    public static IReadOnlyDictionary<GeneratorType, int> GeneratorWeights(int floorNumber)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(floorNumber, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(floorNumber, Count);
+
+        var cave = floorNumber == Count ? 0 : 5 + 5 * floorNumber;
+        var rooms = 100 - cave;
+        return new Dictionary<GeneratorType, int>
+        {
+            [GeneratorType.Bsp] = rooms - rooms / 2,
+            [GeneratorType.Mst] = rooms / 2,
+            [GeneratorType.Cave] = cave,
+        };
+    }
 
     /// <summary>Floor <paramref name="floorNumber"/> of the run with seed <paramref name="runSeed"/>.</summary>
     public static FloorMap Generate(ulong runSeed, int floorNumber) =>
-        Generate(runSeed, floorNumber, GeneratorFor(floorNumber));
+        Generate(runSeed, floorNumber, GeneratorFor(runSeed, floorNumber));
 
     /// <summary>Floor <paramref name="floorNumber"/> of the run with seed <paramref name="runSeed"/>, laid out by <paramref name="generator"/>.</summary>
     public static FloorMap Generate(ulong runSeed, int floorNumber, GeneratorType generator) =>
