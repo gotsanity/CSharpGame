@@ -30,8 +30,8 @@ internal sealed class CharacterCreationDialog
     private AbilityScoreMethod _method = AbilityScoreMethod.StandardArray;
     private AbilityScores? _scores;
     private AbilityScores? _increases;
-    private string _classEquipment = "A";
-    private string _backgroundEquipment = "A";
+    private EquipmentChoice _classEquipment = EquipmentChoice.A;
+    private EquipmentChoice _backgroundEquipment = EquipmentChoice.A;
 
     private CharacterCreationDialog(IApplication app, ContentCatalog content)
     {
@@ -64,7 +64,8 @@ internal sealed class CharacterCreationDialog
     {
         Func<bool, Outcome>[] steps =
         [
-            ChooseClass, ChooseSpecies, ChooseSpeciesOption, ChooseSize, ChooseSpeciesFeat, ChooseBackground,
+            // The background comes before the species' feat: what that feat may be depends on the background's.
+            ChooseClass, ChooseSpecies, ChooseSpeciesOption, ChooseSize, ChooseBackground, ChooseSpeciesFeat,
             ChooseMethod, ChooseScores, ChooseIncreases, ChooseClassEquipment, ChooseBackgroundEquipment,
         ];
 
@@ -171,11 +172,8 @@ internal sealed class CharacterCreationDialog
             return forward ? Outcome.Next : Outcome.Back;
         }
 
-        // A feat that draws on spell lists is offered once per list, e.g. Magic Initiate (Druid).
-        var grants = _content.Feats
-            .Where(f => f.Category == FeatCategory.Origin)
-            .SelectMany(f => f.SpellLists.Count == 0 ? [new FeatGrant(f.Id)] : f.SpellLists.Select(l => new FeatGrant(f.Id, l)))
-            .ToList();
+        // Only the feats the rules allow alongside the background's, once per spell list, e.g. Magic Initiate (Druid).
+        var grants = CharacterCreation.SpeciesFeatChoices(_content, _background).ToList();
         var current = _speciesFeat is null ? 0 : Math.Max(0, grants.IndexOf(_speciesFeat));
         var picked = Pick("Origin feat", $"Your {_species.Name} gains an Origin feat of your choice.", grants.Select(g => CharacterText.Feat(g, _content)).ToList(), current);
         if (picked is not { } index)
@@ -203,7 +201,7 @@ internal sealed class CharacterCreationDialog
         {
             _background = _content.Backgrounds[index];
             _increases = null;
-            _backgroundEquipment = "A";
+            _backgroundEquipment = EquipmentChoice.A;
         }
 
         return Outcome.Next;
@@ -211,7 +209,11 @@ internal sealed class CharacterCreationDialog
 
     private Outcome ChooseMethod(bool forward)
     {
-        string[] methods = ["Standard array: 15, 14, 13, 12, 10, 8", $"Point buy: {AbilityScoreRules.PointBuyBudget} points, scores 8 to 15"];
+        string[] methods =
+        [
+            $"Standard array: {string.Join(", ", AbilityScoreRules.StandardArray)}",
+            $"Point buy: {AbilityScoreRules.PointBuyBudget} points, scores {AbilityScoreRules.PointBuyMinimum} to {AbilityScoreRules.PointBuyMaximum}",
+        ];
         var picked = Pick("Ability scores", "How will you generate your ability scores?", methods, (int)_method);
         if (picked is not { } index)
         {
@@ -230,31 +232,35 @@ internal sealed class CharacterCreationDialog
 
     private Outcome ChooseScores(bool forward)
     {
+        // The standard array starts out in the SRD's order, Strength to Charisma; point buy at the lowest score.
+        var array = AbilityScoreRules.StandardArray;
         var scores = _scores ?? (_method == AbilityScoreMethod.StandardArray
-            ? new AbilityScores(15, 14, 13, 12, 10, 8)
+            ? new AbilityScores(array[0], array[1], array[2], array[3], array[4], array[5])
             : AbilityScoreRules.All(AbilityScoreRules.PointBuyMinimum));
         var error = "";
         while (true)
         {
             var prompt = _method == AbilityScoreMethod.StandardArray
-                ? "Assign 15, 14, 13, 12, 10 and 8, one to each ability."
-                : $"Spend up to {AbilityScoreRules.PointBuyBudget} points: 8 costs 0, 9-13 cost 1-5, 14 costs 7, 15 costs 9.";
+                ? $"Assign {string.Join(", ", array)}, one to each ability."
+                : $"Spend up to {AbilityScoreRules.PointBuyBudget} points.\n{AbilityScoreRules.DescribePointCosts()}.";
             using var dialog = NewDialog("Ability scores");
-            dialog.Add(new Label { Text = prompt, X = 1, Y = 1 });
-            dialog.Add(new Label { Text = $"Your {_class.Name}'s primary ability: {string.Join(" or ", _class.PrimaryAbilities)}.", X = 1, Y = 2 });
+            var wrapped = Wrap(prompt, Width - 4);
+            var top = wrapped.Split('\n').Length;
+            dialog.Add(new Label { Text = wrapped, X = 1, Y = 1 });
+            dialog.Add(new Label { Text = $"Your {_class.Name}'s primary ability: {string.Join(" or ", _class.PrimaryAbilities)}.", X = 1, Y = 1 + top });
             var fields = new List<TextField>();
             for (var i = 0; i < AbilityScoreRules.Abilities.Count; i++)
             {
                 var ability = AbilityScoreRules.Abilities[i];
-                dialog.Add(new Label { Text = ability.ToString(), X = 1, Y = 4 + i });
-                var field = new TextField { Text = scores.Of(ability).ToString(System.Globalization.CultureInfo.InvariantCulture), X = 16, Y = 4 + i, Width = 4 };
+                dialog.Add(new Label { Text = ability.ToString(), X = 1, Y = 3 + top + i });
+                var field = new TextField { Text = scores.Of(ability).ToString(System.Globalization.CultureInfo.InvariantCulture), X = 16, Y = 3 + top + i, Width = 4 };
                 fields.Add(field);
                 dialog.Add(field);
             }
 
             var cost = AbilityScoreRules.PointCost(scores);
             var status = _method == AbilityScoreMethod.PointBuy && cost is { } spent ? $"Points spent: {spent} of {AbilityScoreRules.PointBuyBudget}. " : "";
-            dialog.Add(new Label { Text = status + error, X = 1, Y = 11 });
+            dialog.Add(new Label { Text = Wrap(status + error, Width - 4), X = 1, Y = 10 + top });
             AddButtons(dialog);
             fields[0].SetFocus();
             _app.Run(dialog);
@@ -286,30 +292,20 @@ internal sealed class CharacterCreationDialog
 
     private Outcome ChooseIncreases(bool forward)
     {
-        var abilities = _background.AbilityScores;
-        var options = new List<(string Text, AbilityScores Increases)>();
-        foreach (var two in abilities)
-        {
-            foreach (var one in abilities.Where(a => a != two))
-            {
-                options.Add(($"+2 {two}, +1 {one}", AbilityScoreRules.PlusTwoPlusOne(two, one)));
-            }
-        }
-
-        options.Add(($"+1 {string.Join(", +1 ", abilities)}", AbilityScoreRules.PlusOneEach(abilities)));
-        var current = _increases is null ? 0 : Math.Max(0, options.FindIndex(o => o.Increases == _increases));
+        var options = AbilityScoreRules.IncreaseOptions(_background.AbilityScores);
+        var current = _increases is null ? 0 : Math.Max(0, options.ToList().IndexOf(_increases));
         var picked = Pick(
             "Ability score increases",
             $"Your {_background.Name} background raises one score by 2 and another by 1,\n"
             + $"or all three by 1. Scores now: {AbilityScoreRules.Describe(_scores!)}",
-            options.Select(o => $"{o.Text}  ->  {AbilityScoreRules.Describe(_scores!.Plus(o.Increases))}").ToList(),
+            options.Select(o => $"{AbilityScoreRules.DescribeIncreases(o)}  ->  {AbilityScoreRules.Describe(_scores!.Plus(o))}").ToList(),
             current);
         if (picked is not { } index)
         {
             return Outcome.Back;
         }
 
-        _increases = options[index].Increases;
+        _increases = options[index];
         return Outcome.Next;
     }
 
@@ -319,7 +315,7 @@ internal sealed class CharacterCreationDialog
     private Outcome ChooseBackgroundEquipment(bool forward) =>
         ChooseEquipment($"{_background.Name} equipment", _background.Equipment, ref _backgroundEquipment);
 
-    private Outcome ChooseEquipment(string title, ValueList<EquipmentOption> options, ref string chosen)
+    private Outcome ChooseEquipment(string title, ValueList<EquipmentOption> options, ref EquipmentChoice chosen)
     {
         var letter = chosen;
         var current = Math.Max(0, options.ToList().FindIndex(o => o.Option == letter));

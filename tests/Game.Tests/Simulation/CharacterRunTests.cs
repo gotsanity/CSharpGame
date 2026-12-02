@@ -140,7 +140,10 @@ public class CharacterRunTests
     {
         var tampered = HumanFighter with { ArmorClass = 25 };
 
-        Assert.Throws<ArgumentException>(() => Run.Create(1, setup: null, Content, tampered));
-        Assert.Throws<ArgumentException>(() => Run.Create(1, setup: null, content: null, HumanFighter));
+        var changed = Assert.Throws<ArgumentException>(() => Run.Create(1, setup: null, Content, tampered));
+        var missing = Assert.Throws<ArgumentException>(() => Run.Create(1, setup: null, content: null, HumanFighter));
+
+        Assert.StartsWith("The character does not match what the character-creation rules make of its choices", changed.Message);
+        Assert.StartsWith("A character needs the content it was created from, but the run was given none.", missing.Message);
     }
 }

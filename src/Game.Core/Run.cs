@@ -59,9 +59,9 @@ public sealed class Run
             _world = new World(setup.Map, _events, random);
             for (var i = 0; i < setup.Creatures.Count; i++)
             {
-                // A character's Speed and darkvision replace the setup's for the player, the first creature.
+                // A character's Speed and darkvision replace the setup's for the player.
                 var creature = setup.Creatures[i];
-                var played = i == 0 ? character : null;
+                var played = i == RunSetup.PlayerIndex ? character : null;
                 var stats = creature.Monster is { } monster ? CombatStats.Of(monster) : loadout;
                 _world.AddCreature(
                     creature.Position,
@@ -72,7 +72,7 @@ public sealed class Run
                     creature.Monster);
             }
 
-            var player = _world.Creature(new CreatureId(1));
+            var player = _world.Creature(new CreatureId(RunSetup.PlayerIndex + 1));
             _world.SetViewer(player);
             PlayerId = player.Id;
         }
@@ -115,10 +115,17 @@ public sealed class Run
         }
 
         content ??= ContentCatalog.Empty;
+        if (character is not null && content.IsEmpty)
+        {
+            throw new ArgumentException("A character needs the content it was created from, but the run was given none.", nameof(content));
+        }
+
         if (character is not null && CharacterCreation.Create(content, character.Choices).Character != character)
         {
             throw new ArgumentException(
-                "The character was not created from this content; create it with CharacterCreation.Create from the run's content.",
+                "The character does not match what the character-creation rules make of its choices with this content: it was "
+                + "created from other content or by other rules, or changed since. Create it with CharacterCreation.Create from "
+                + "the run's content.",
                 nameof(character));
         }
 
