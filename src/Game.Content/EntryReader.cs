@@ -133,7 +133,11 @@ internal sealed class EntryReader
     public T ParseEnum<T>(string field, string text)
         where T : struct, Enum
     {
-        foreach (var value in Enum.GetValues<T>())
+        // A flags enum's empty value ("none") is not something data can name.
+        var allowed = typeof(T).IsDefined(typeof(FlagsAttribute), inherit: false)
+            ? Enum.GetValues<T>().Where(v => Convert.ToInt64(v, CultureInfo.InvariantCulture) != 0).ToArray()
+            : Enum.GetValues<T>();
+        foreach (var value in allowed)
         {
             if (string.Equals(EnumNames.Of(value), text, StringComparison.Ordinal))
             {
@@ -141,7 +145,7 @@ internal sealed class EntryReader
             }
         }
 
-        Error(field, $"must be one of {string.Join(", ", Enum.GetValues<T>().Select(v => EnumNames.Of(v)))}, not \"{text}\"");
+        Error(field, $"must be one of {string.Join(", ", allowed.Select(v => EnumNames.Of(v)))}, not \"{text}\"");
         return default;
     }
 
