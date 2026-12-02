@@ -14,7 +14,7 @@ public enum KeyTransition
 
 /// <summary>
 /// A key event in front-end-neutral form, so input translation can be tested without a terminal.
-/// Printable keys are their character; Space is <c>' '</c>.
+/// Printable keys are their character; Space is <c>' '</c> and Tab is <c>'	'</c>.
 /// </summary>
 public readonly record struct KeyInput(char Key, KeyTransition Transition)
 {

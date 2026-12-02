@@ -1,6 +1,7 @@
 using Game.Content;
 using Game.Core;
 using Game.Tui;
+using Game.Tui.Input;
 using Game.Tui.Launch;
 using Terminal.Gui.App;
 
@@ -22,6 +23,6 @@ if (seed is null)
     return 0;
 }
 
-using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content));
+using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content), KeyBindings.Default, KeyMapping.TerminalReportsKeyReleases(app.Driver));
 app.Run(window);
 return 0;

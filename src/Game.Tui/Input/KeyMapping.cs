@@ -16,17 +16,24 @@ internal static class KeyMapping
 
     public static KeyInput? ToKeyInput(Key key)
     {
-        if (key.IsCtrl || key.IsAlt || !key.TryGetPrintableRune(out var rune) || !rune.IsBmp)
-        {
-            return null;
-        }
-
         var transition = key.EventType switch
         {
             KeyEventType.Release => KeyTransition.Up,
             KeyEventType.Repeat => KeyTransition.Repeat,
             _ => KeyTransition.Down,
         };
+
+        // Tab is not printable, but it is bindable (cycle targets); Shift+Tab and other modified Tabs are not.
+        if (key.KeyCode == KeyCode.Tab)
+        {
+            return new KeyInput('	', transition);
+        }
+
+        if (key.IsCtrl || key.IsAlt || !key.TryGetPrintableRune(out var rune) || !rune.IsBmp)
+        {
+            return null;
+        }
+
         return new KeyInput((char)rune.Value, transition);
     }
 }

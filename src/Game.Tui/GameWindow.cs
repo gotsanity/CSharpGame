@@ -6,6 +6,7 @@ using Terminal.Gui.App;
 using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
+using KeyBindings = Game.Tui.Input.KeyBindings;
 
 namespace Game.Tui;
 
@@ -20,6 +21,7 @@ internal sealed class GameWindow : Window
     private readonly IApplication _app;
     private readonly Run _run;
     private readonly InputTranslator _input;
+    private readonly string _keyHelp;
     private readonly RealTimeClock _clock = new();
     private readonly TickPacer _pacer = new();
     private readonly MapView _map;
@@ -27,11 +29,12 @@ internal sealed class GameWindow : Window
     private readonly Label _status;
     private readonly object? _frameTimer;
 
-    public GameWindow(IApplication app, Run run)
+    public GameWindow(IApplication app, Run run, KeyBindings bindings, bool chorded)
     {
         _app = app;
         _run = run;
-        _input = new InputTranslator(run.PlayerId, KeyMapping.TerminalReportsKeyReleases(app.Driver));
+        _input = new InputTranslator(run.PlayerId, chorded, bindings);
+        _keyHelp = bindings.HelpText(chorded);
         Title = "CSharpGame";
 
         var snapshot = run.Snapshot();
@@ -115,12 +118,12 @@ internal sealed class GameWindow : Window
         return true;
     }
 
-    private static string StatusText(RunSnapshot snapshot)
+    private string StatusText(RunSnapshot snapshot)
     {
         var seconds = snapshot.WorldTick / Run.TicksPerSecond;
         var state = snapshot.Paused ? "PAUSED" : "      ";
         var torchSeconds = (snapshot.Player.TorchTicksLeft + Run.TicksPerSecond - 1) / Run.TicksPerSecond;
         var torch = torchSeconds > 0 ? $"Torch {torchSeconds / 60:00}:{torchSeconds % 60:00}" : "No light   ";
-        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {FallbackKeys.HelpText} · Esc quit";
+        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {_keyHelp} · Esc quit";
     }
 }

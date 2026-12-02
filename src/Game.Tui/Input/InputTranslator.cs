@@ -14,8 +14,12 @@ namespace Game.Tui.Input;
 /// <para>
 /// <b>Fallback mode</b> (no key releases): W/A/S/D move in the four main directions and Q/E/Z/C diagonally. A
 /// held key is indistinguishable from repeated presses, so a move is held while presses keep arriving and
-/// stopped once they have been quiet for <see cref="FallbackHoldTicks"/>; Space presses within
-/// <see cref="PauseRepeatTicks"/> of the last are taken as key repeat.
+/// stopped once they have been quiet for <see cref="FallbackHoldTicks"/>; presses of any other key within
+/// <see cref="ActionRepeatTicks"/> of its last press are taken as key repeat.
+/// </para>
+/// <para>
+/// Every other bound key acts once per press, in both modes: Space toggles pause, I and F open the inventory and
+/// cast menus, and the rest send their action commands. Which key does what comes from <see cref="KeyBindings"/>.
 /// </para>
 /// </remarks>
 public sealed class InputTranslator
@@ -26,24 +30,27 @@ public sealed class InputTranslator
     /// </summary>
     public const int FallbackHoldTicks = 6;
 
-    /// <summary>In fallback mode, Space presses closer together than this are key repeat, not new presses.</summary>
-    public const int PauseRepeatTicks = 6;
+    /// <summary>In fallback mode, presses of a non-movement key closer together than this are key repeat.</summary>
+    public const int ActionRepeatTicks = 6;
 
     private readonly CreatureId _player;
     private readonly bool _terminalReportsKeyReleases;
+    private readonly KeyBindings _bindings;
+    private readonly Dictionary<KeyAction, long> _lastActionPress = [];
     private readonly HashSet<Direction> _held = [];
     private Direction? _chordHeading;
     private long? _moveHeldUntil;
-    private long? _lastPausePress;
 
     /// <param name="player">The creature that movement keys move.</param>
     /// <param name="terminalReportsKeyReleases">
     /// Whether the terminal reports key releases and repeats: true selects chord mode, false fallback mode.
     /// </param>
-    public InputTranslator(CreatureId player, bool terminalReportsKeyReleases)
+    /// <param name="bindings">Which key does what; <see cref="KeyBindings.Default"/> if omitted.</param>
+    public InputTranslator(CreatureId player, bool terminalReportsKeyReleases, KeyBindings? bindings = null)
     {
         _player = player;
         _terminalReportsKeyReleases = terminalReportsKeyReleases;
+        _bindings = bindings ?? KeyBindings.Default;
     }
 
     /// <summary>Whether held keys chord into diagonals (true) or the fallback layout is in use (false).</summary>
@@ -51,17 +58,19 @@ public sealed class InputTranslator
 
     public Translation Translate(KeyInput input, long tick)
     {
-        if (input.Key == FallbackKeys.Pause)
-        {
-            return input.Transition == KeyTransition.Up ? Translation.None : TranslatePause(input.Transition, tick);
-        }
-
-        if (FallbackKeys.DirectionFor(input.Key) is not { } direction)
+        if (_bindings.ActionFor(input.Key) is not { } action)
         {
             return Translation.None;
         }
 
-        return _terminalReportsKeyReleases ? TranslateChord(direction, input.Transition, tick) : TranslateFallbackMove(direction, input.Transition, tick);
+        if (action.Direction() is { } direction)
+        {
+            return _terminalReportsKeyReleases
+                ? TranslateChord(direction, input.Transition, tick)
+                : TranslateFallbackMove(direction, input.Transition, tick);
+        }
+
+        return IsFreshPress(action, input.Transition, tick) ? Act(action, tick) : Translation.None;
     }
 
     /// <summary>
@@ -132,20 +141,36 @@ public sealed class InputTranslator
         return null;
     }
 
-    private Translation TranslatePause(KeyTransition transition, long tick)
+    /// <summary>Whether a key event is a new press rather than a release or key repeat.</summary>
+    private bool IsFreshPress(KeyAction action, KeyTransition transition, long tick)
     {
-        if (transition == KeyTransition.Repeat)
+        if (transition != KeyTransition.Down)
         {
-            return Translation.None;
+            return false;
         }
 
         if (_terminalReportsKeyReleases)
         {
-            return Translation.Of(new TogglePauseCommand(tick));
+            return true;
         }
 
-        var isRepeat = tick - _lastPausePress < PauseRepeatTicks;
-        _lastPausePress = tick;
-        return isRepeat ? Translation.None : Translation.Of(new TogglePauseCommand(tick));
+        var isRepeat = _lastActionPress.TryGetValue(action, out var last) && tick - last < ActionRepeatTicks;
+        _lastActionPress[action] = tick;
+        return !isRepeat;
     }
+
+    private Translation Act(KeyAction action, long tick) => action switch
+    {
+        KeyAction.Pause => Translation.Of(new TogglePauseCommand(tick)),
+        KeyAction.Inventory => Translation.Open(Menu.Inventory),
+        KeyAction.Cast => Translation.Open(Menu.Cast),
+        KeyAction.PickUp => Translation.Of(new PickUpCommand(tick, _player)),
+        KeyAction.OpenClose => Translation.Of(new OpenCloseCommand(tick, _player)),
+        KeyAction.Hide => Translation.Of(new HideCommand(tick, _player)),
+        KeyAction.Search => Translation.Of(new SearchCommand(tick, _player)),
+        KeyAction.Rest => Translation.Of(new RestCommand(tick, _player)),
+        KeyAction.Stairs => Translation.Of(new TakeStairsCommand(tick, _player)),
+        KeyAction.CycleTarget => Translation.Of(new CycleTargetCommand(tick, _player)),
+        _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Not a single-key action."),
+    };
 }

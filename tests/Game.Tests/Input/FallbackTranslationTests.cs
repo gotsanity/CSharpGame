@@ -25,11 +25,9 @@ public class FallbackTranslationTests
     }
 
     [Fact]
-    public void The_help_text_names_the_keys_the_translator_uses()
+    public void The_help_text_names_the_fallback_keys()
     {
-        Assert.Equal("W/A/S/D move · Q/E/Z/C diagonals · Space pause", FallbackKeys.HelpText);
-        Assert.All(FallbackKeys.Moves, binding =>
-            Assert.Equal([new MoveCommand(0, Player, binding.Direction)], Fallback().Translate(KeyInput.Down(binding.Key), tick: 0).Commands));
+        Assert.Equal("W/A/S/D move · Q/E/Z/C diagonals · Space pause", KeyBindings.Default.HelpText(chorded: false));
     }
 
     [Fact]
@@ -43,7 +41,7 @@ public class FallbackTranslationTests
     {
         var translator = Fallback();
 
-        Assert.Empty(translator.Translate(KeyInput.Down('X'), tick: 0).Commands);
+        Assert.Empty(translator.Translate(KeyInput.Down('K'), tick: 0).Commands);
         Assert.Empty(translator.Translate(KeyInput.Up('W'), tick: 0).Commands);
         Assert.Empty(translator.Translate(KeyInput.Up(' '), tick: 0).Commands);
     }

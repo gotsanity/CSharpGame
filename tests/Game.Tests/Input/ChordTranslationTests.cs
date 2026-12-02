@@ -104,4 +104,10 @@ public class ChordTranslationTests
         Assert.Equal([new MoveCommand(0, Player, Direction.NorthWest)], translator.Translate(KeyInput.Down('q'), tick: 0).Commands);
         Assert.Equal([new MoveCommand(1, Player, Direction.North)], translator.Translate(KeyInput.Down('D'), tick: 1).Commands);
     }
+
+    [Fact]
+    public void The_help_text_explains_chording()
+    {
+        Assert.Equal("Hold W/A/S/D to move, two at once for diagonals · Space pause", KeyBindings.Default.HelpText(chorded: true));
+    }
 }
