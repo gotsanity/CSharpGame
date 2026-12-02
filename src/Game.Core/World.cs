@@ -125,6 +125,8 @@ internal sealed partial class World
 
     public void TogglePause(long tick)
     {
+        // Attacks already taken this tick land before the world freezes.
+        ResolveQueuedAttacks(tick);
         Paused = !Paused;
         _events.Add(Paused ? new WorldPaused(tick) : new WorldResumed(tick));
     }
@@ -157,6 +159,7 @@ internal sealed partial class World
 
         // Monsters belong to their floor: those of the floor above stay there. Ids are never reused.
         _creatures.RemoveAll(other => other != creature);
+        EndCombatIfOver(tick);
         _explored = new bool[Map.Width * Map.Height];
         Sight = Unseen(Map);
         creature.PlaceAt(next.Start);
@@ -173,6 +176,7 @@ internal sealed partial class World
         }
 
         AdvanceMonsters(tick);
+        ResolveQueuedAttacks(tick);
         if (Ended)
         {
             // The player died this tick: nothing else moves, burns or counts as elapsed.

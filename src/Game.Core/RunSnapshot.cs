@@ -109,6 +109,12 @@ public sealed record CreatureSnapshot(
     /// <summary>World ticks until its action is ready again, out of <see cref="Run.TicksPerRound"/>; 0 when ready.</summary>
     public int ActionCooldownTicks { get; init; }
 
+    /// <summary>World ticks until its bonus action is ready again, out of <see cref="Run.TicksPerRound"/>; 0 when ready.</summary>
+    public int BonusActionCooldownTicks { get; init; }
+
+    /// <summary>Its initiative total while it is in combat; null out of combat.</summary>
+    public int? Initiative { get; init; }
+
     /// <summary>The creature it has selected to attack, if any.</summary>
     public CreatureId? Target { get; init; }
 }

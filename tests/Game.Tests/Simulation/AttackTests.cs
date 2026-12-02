@@ -24,7 +24,8 @@ public class AttackTests
             run.Submit(new AttackCommand(0, Player));
         }
 
-        run.Advance(1);
+        // The player's attack opens the fight at once; a monster that starts it waits out its initiative first.
+        run.Advance(playerAttacks ? 1 : Run.TicksPerRound + 1);
         return run.EventsOf<AttackResolved>().First();
     }
 
@@ -201,7 +202,9 @@ public class AttackTests
         run.Advance(1);
 
         Assert.Equal(new ActionRejected(0, Player, ActionRejection.OutOfReach), Assert.Single(run.EventsOf<ActionRejected>()));
-        Assert.Equal(0, run.Snapshot().Player.ActionCooldownTicks);
+        // The dummy noticed the player, so the fight is on, but the player's action is only as far off as initiative put it.
+        var initiative = run.EventsOf<InitiativeRolled>().Single(i => i.Creature == Player);
+        Assert.Equal(Math.Max(0, initiative.CooldownTicks - 1), run.Snapshot().Player.ActionCooldownTicks);
     }
 
     [Fact]

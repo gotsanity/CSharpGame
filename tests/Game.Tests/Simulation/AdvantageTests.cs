@@ -22,7 +22,8 @@ public class AdvantageTests
             run.Submit(new AttackCommand(0, Player));
         }
 
-        run.Advance(1);
+        // The player's attack opens the fight at once; a monster that starts it waits out its initiative first.
+        run.Advance(playerAttacks ? 1 : Run.TicksPerRound + 1);
         return run.EventsOf<AttackResolved>().First(a => a.Attacker == (playerAttacks ? Player : new CreatureId(2)));
     }
 
