@@ -159,9 +159,10 @@ internal sealed class EntryReader
 
     /// <summary>
     /// The values of an enum-list field, in order. A required list must be present (it may still be empty unless
-    /// <paramref name="minCount"/> says otherwise); a repeated value is an error.
+    /// <paramref name="minCount"/> says otherwise) and may hold at most <paramref name="maxCount"/>; a repeated value
+    /// is an error.
     /// </summary>
-    public List<T> EnumList<T>(string field, bool required, int minCount = 0)
+    public List<T> EnumList<T>(string field, bool required, int minCount = 0, int maxCount = int.MaxValue)
         where T : struct, Enum
     {
         if (required && !_element.TryGetProperty(field, out _))
@@ -192,7 +193,11 @@ internal sealed class EntryReader
 
         if (names.Count < minCount)
         {
-            Error(field, $"must list at least {minCount.ToString(CultureInfo.InvariantCulture)}");
+            Error(field, $"must list at least {minCount.ToString(CultureInfo.InvariantCulture)}, not {names.Count.ToString(CultureInfo.InvariantCulture)}");
+        }
+        else if (names.Count > maxCount)
+        {
+            Error(field, $"must list at most {maxCount.ToString(CultureInfo.InvariantCulture)}, not {names.Count.ToString(CultureInfo.InvariantCulture)}");
         }
 
         return values;

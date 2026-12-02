@@ -107,8 +107,8 @@ public class CharacterContentLoadingTests
         Assert.Equal(["thieves-tools"], rogue.ToolProficiencies);
         Assert.Equal(
             [
-                new EquipmentOption("A", new([new EquipmentItem("leather-armor"), new EquipmentItem("dagger", 2), new EquipmentItem("thieves-tools")]), 8),
-                new EquipmentOption("B", new([]), 100),
+                new EquipmentOption(EquipmentChoice.A, new([new EquipmentItem("leather-armor"), new EquipmentItem("dagger", 2), new EquipmentItem("thieves-tools")]), 8),
+                new EquipmentOption(EquipmentChoice.B, new([]), 100),
             ],
             rogue.StartingEquipment);
 
@@ -163,13 +163,18 @@ public class CharacterContentLoadingTests
     [InlineData("rogue.json", "\"choose\": 4", "\"choose\": 6", "class 'rogue': 'skillProficiencies.choose' must not be more than the 5 skills to choose from, not 6")]
     [InlineData("rogue.json", "\"primaryAbilities\": [\"dexterity\"]", "\"primaryAbilities\": [\"dex\"]","class 'rogue': 'primaryAbilities[0]' must be one of strength, dexterity, constitution, intelligence, wisdom, charisma, not \"dex\"")]
     [InlineData("rogue.json", "\"armorTraining\": [\"light\"]", "\"armorTraining\": [\"light\", \"light\"]", "class 'rogue': 'armorTraining[1]' repeats \"light\"")]
-    [InlineData("rogue.json", "{ \"option\": \"B\", \"gp\": 100 }", "{ \"option\": \"C\", \"gp\": 100 }", "class 'rogue': 'startingEquipment[1].option' must be \"B\": options are lettered A, B, C and so on, in order, not \"C\"")]
+    [InlineData("rogue.json", "{ \"option\": \"B\", \"gp\": 100 }", "{ \"option\": \"C\", \"gp\": 100 }", "class 'rogue': 'startingEquipment[1].option' must be \"B\": options are lettered A, B, C in order, not \"C\"")]
     [InlineData("rogue.json", "{ \"option\": \"B\", \"gp\": 100 }", "{ \"option\": \"B\", \"gp\": 0 }", "class 'rogue': 'startingEquipment[1].items' must hold at least one item, or the option must give some gp")]
     [InlineData("rogue.json", "{ \"id\": \"dagger\", \"quantity\": 2 }", "{ \"id\": \"dagger\", \"quantity\": 0 }", "class 'rogue': 'startingEquipment[0].items[1].quantity' must be between 1 and 1000, not 0")]
     [InlineData("rogue.json", "{ \"id\": \"dagger\", \"quantity\": 2 }", "{ \"id\": \"greatsword\" }", "class 'rogue': 'startingEquipment[0].items[1].id' names an unknown item \"greatsword\" (no weapon, armor or gear has that id)")]
     [InlineData("rogue.json", "\"toolProficiencies\": [\"thieves-tools\"]", "\"toolProficiencies\": [\"dagger\"]", "class 'rogue': 'toolProficiencies[0]' names an unknown tool \"dagger\" (no gear has that id)")]
-    [InlineData("elf.json", "\"speed\": 30", "\"speed\": 0", "species 'elf': 'speed' must be between 5 and 300, not 0")]
-    [InlineData("elf.json", "\"sizes\": [\"medium\"]", "\"sizes\": []", "species 'elf': 'sizes' must list at least 1")]
+    [InlineData("rogue.json", "\"toolProficiencies\": [\"thieves-tools\"]", "\"toolProficiencies\": [\"thieves-tools\", \"thieves-tools\"]", "class 'rogue': 'toolProficiencies[1]' repeats \"thieves-tools\"")]
+    [InlineData("rogue.json", "\"savingThrows\": [\"dexterity\", \"intelligence\"]", "\"savingThrows\": [\"dexterity\", \"intelligence\", \"charisma\"]", "class 'rogue': 'savingThrows' must list at most 2, not 3")]
+    [InlineData("rogue.json", "\"savingThrows\": [\"dexterity\", \"intelligence\"]", "\"savingThrows\": [\"dexterity\"]", "class 'rogue': 'savingThrows' must list at least 2, not 1")]
+    [InlineData("rogue.json", "\"primaryAbilities\": [\"dexterity\"]", "\"primaryAbilities\": [\"dexterity\", \"strength\", \"wisdom\"]", "class 'rogue': 'primaryAbilities' must list at most 2, not 3")]
+    [InlineData("rogue.json", "{ \"option\": \"B\", \"gp\": 100 }", "{ \"option\": \"b\", \"gp\": 100 }", "class 'rogue': 'startingEquipment[1].option' must be one of A, B, C, not \"b\"")]
+    [InlineData("elf.json", "\"speed\": 30", "\"speed\": 0","species 'elf': 'speed' must be between 5 and 300, not 0")]
+    [InlineData("elf.json", "\"sizes\": [\"medium\"]", "\"sizes\": []", "species 'elf': 'sizes' must list at least 1, not 0")]
     [InlineData("elf.json", "\"id\": \"wood-elf\"", "\"id\": \"drow\"", "species 'elf': 'choice.options[1].id' repeats \"drow\"")]
     [InlineData("elf.json", "\"darkvision\": 120", "\"darkvision\": -1", "species 'elf': 'choice.options[0].darkvision' must be between 0 and 300, not -1")]
     [InlineData("sage.json", "[\"constitution\", \"intelligence\", \"wisdom\"]", "[\"constitution\", \"intelligence\"]", "background 'sage': 'abilityScores' must list exactly three different abilities, not 2")]
@@ -205,6 +210,19 @@ public class CharacterContentLoadingTests
         var result = ContentLoader.Load(sources, BehaviorRegistry.Empty);
 
         Assert.Equal(["more.json: the item id 'dagger' is used by more than one weapon, armor or gear entry"], result.Errors.Select(e => e.ToString()));
+    }
+
+    [Fact]
+    public void A_species_that_gives_an_Origin_feat_needs_one_to_choose_from()
+    {
+        const string human = """{ "species": [ { "id": "human", "name": "Human", "srdPage": 86, "sizes": ["medium", "small"], "speed": 30, "originFeat": true } ] }""";
+        Assert.True(ContentLoader.Load(Valid().Append(new ContentSource("human.json", human)), BehaviorRegistry.Empty).Succeeded);
+
+        var result = ContentLoader.Load([new ContentSource("items.json", Items), new ContentSource("human.json", human)], BehaviorRegistry.Empty);
+
+        Assert.Equal(
+            ["human.json, species 'human': 'originFeat' gives an Origin feat of your choice, but no origin feat is loaded"],
+            result.Errors.Select(e => e.ToString()));
     }
 
     [Fact]

@@ -91,8 +91,8 @@ public class CharacterCreationTests
         var wizard = Create(new("wizard", "gnome", "sage", AbilityScoreMethod.StandardArray, WizardArray, PlusTwoPlusOne(Ability.Intelligence, Ability.Constitution))
         {
             SpeciesOptionId = "rock-gnome",
-            ClassEquipment = "B",
-            BackgroundEquipment = "B",
+            ClassEquipment = EquipmentChoice.B,
+            BackgroundEquipment = EquipmentChoice.B,
         });
 
         Assert.Equal(new AbilityScores(8, 12, 14, 17, 14, 10), wizard.Scores);
@@ -125,6 +125,80 @@ public class CharacterCreationTests
         Assert.Equal(9, weak.Scores.Strength);
         Assert.Equal(20, weak.SpeedFeet);
         Assert.Equal(16, weak.ArmorClass);
+    }
+
+    // A Dexterity of 8 (-1) in each kind of armor (p. 92): Light adds all of the modifier, Medium adds it up to +2
+    // (a penalty still applies), Heavy ignores Dexterity entirely, and without armor AC is 10 + the modifier.
+    [Theory]
+    [InlineData("fighter", "soldier", "A", 16)] // Chain Mail (Heavy): 16
+    [InlineData("fighter", "soldier", "B", 11)] // Studded Leather Armor (Light): 12 - 1
+    [InlineData("cleric", "acolyte", "A", 14)] // Chain Shirt (Medium): 13 - 1, + Shield 2
+    [InlineData("rogue", "criminal", "A", 10)] // Leather Armor (Light): 11 - 1
+    [InlineData("wizard", "sage", "A", 9)] // no armor: 10 - 1
+    public void A_negative_Dexterity_modifier_applies_to_Armor_Class_except_in_Heavy_armor(string @class, string background, string option, int armorClass)
+    {
+        var abilities = Content.Backgrounds.Single(b => b.Id == background).AbilityScores;
+        var increases = IncreaseOptions(abilities).First(i => i.Dexterity == 0);
+        var choices = new CharacterChoices(@class, "orc", background, AbilityScoreMethod.PointBuy, new(15, 8, 15, 15, 8, 8), increases)
+        {
+            ClassEquipment = Enum.Parse<EquipmentChoice>(option),
+        };
+
+        var character = Create(choices);
+
+        Assert.Equal(8, character.Scores.Dexterity);
+        Assert.Equal(armorClass, character.ArmorClass);
+    }
+
+    [Fact]
+    public void A_backgrounds_increase_options_are_the_six_plus_two_plus_one_pairs_and_plus_one_to_each()
+    {
+        var options = IncreaseOptions([Ability.Strength, Ability.Dexterity, Ability.Constitution]);
+
+        Assert.Equal(
+            [
+                new AbilityScores(2, 1, 0, 0, 0, 0), new AbilityScores(2, 0, 1, 0, 0, 0), new AbilityScores(1, 2, 0, 0, 0, 0),
+                new AbilityScores(0, 2, 1, 0, 0, 0), new AbilityScores(1, 0, 2, 0, 0, 0), new AbilityScores(0, 1, 2, 0, 0, 0),
+                new AbilityScores(1, 1, 1, 0, 0, 0),
+            ],
+            options);
+        Assert.Equal(
+            ["+2 Strength, +1 Dexterity", "+2 Strength, +1 Constitution", "+2 Dexterity, +1 Strength", "+2 Dexterity, +1 Constitution",
+             "+2 Constitution, +1 Strength", "+2 Constitution, +1 Dexterity", "+1 Strength, +1 Dexterity, +1 Constitution"],
+            options.Select(DescribeIncreases));
+    }
+
+    [Fact]
+    public void The_origin_feats_a_human_may_take_leave_out_what_the_background_makes_illegal()
+    {
+        static IEnumerable<string> Names(string background) =>
+            CharacterCreation.SpeciesFeatChoices(Content, Content.Backgrounds.Single(b => b.Id == background))
+                .Select(g => g.SpellList is { } list ? $"{g.FeatId}:{list}" : g.FeatId);
+
+        // Soldier gives Savage Attacker, which is not repeatable; Acolyte gives Magic Initiate (Cleric), repeatable
+        // only with another list; Sage the same with Wizard.
+        Assert.Equal(["alert", "magic-initiate:Cleric", "magic-initiate:Druid", "magic-initiate:Wizard", "skilled"], Names("soldier"));
+        Assert.Equal(["alert", "magic-initiate:Druid", "magic-initiate:Wizard", "savage-attacker", "skilled"], Names("acolyte"));
+        Assert.Equal(["magic-initiate:Cleric", "magic-initiate:Druid", "magic-initiate:Wizard", "savage-attacker", "skilled"], Names("criminal"));
+        Assert.Equal(["alert", "magic-initiate:Cleric", "magic-initiate:Druid", "savage-attacker", "skilled"], Names("sage"));
+    }
+
+    [Fact]
+    public void Every_legal_origin_feat_choice_creates_a_character()
+    {
+        foreach (var background in Content.Backgrounds)
+        {
+            foreach (var feat in CharacterCreation.SpeciesFeatChoices(Content, background))
+            {
+                var choices = HumanFighter with
+                {
+                    BackgroundId = background.Id,
+                    BackgroundIncreases = IncreaseOptions(background.AbilityScores)[^1],
+                    SpeciesFeat = feat,
+                };
+                Assert.True(CharacterCreation.Create(Content, choices).Succeeded, $"{background.Id} + {feat}");
+            }
+        }
     }
 
     [Fact]
@@ -284,9 +358,9 @@ public class CharacterCreationTests
     [Fact]
     public void Equipment_options_must_be_ones_the_class_and_background_offer()
     {
-        Assert.Equal(["The Rogue class offers equipment options A, B, not \"C\"."], Errors(WoodElfRogue with { ClassEquipment = "C" }));
-        Assert.Equal(["The Criminal background offers equipment options A, B, not \"C\"."], Errors(WoodElfRogue with { BackgroundEquipment = "C" }));
-        Assert.Equal(155 + 50, Create(HumanFighter with { ClassEquipment = "C", BackgroundEquipment = "B" }).Gold);
+        Assert.Equal(["The Rogue class offers equipment options A, B, not C."], Errors(WoodElfRogue with { ClassEquipment = EquipmentChoice.C }));
+        Assert.Equal(["The Criminal background offers equipment options A, B, not C."], Errors(WoodElfRogue with { BackgroundEquipment = EquipmentChoice.C }));
+        Assert.Equal(155 + 50, Create(HumanFighter with { ClassEquipment = EquipmentChoice.C, BackgroundEquipment = EquipmentChoice.B }).Gold);
     }
 
     [Fact]

@@ -200,7 +200,9 @@ public enum ArmorCategory
 /// <summary>An armor (or the Shield) from the SRD armor table.</summary>
 /// <param name="ArmorClass">Base AC; for a Shield, the bonus it adds.</param>
 /// <param name="MaxDexterityBonus">
-/// How much of the Dexterity modifier adds to AC: null for all of it (Light), 2 for Medium, 0 for Heavy and Shield.
+/// The most of a positive Dexterity modifier that adds to AC: null for all of it (Light), 2 for Medium, 0 for Heavy
+/// and Shield. It caps a bonus only: Medium armor still takes a Dexterity penalty, while Heavy armor ignores Dexterity
+/// entirely, penalty included (p. 92). Use <see cref="DexterityBonus"/> rather than this cap to work out AC.
 /// </param>
 /// <param name="StrengthRequirement">The Strength score below which the armor slows its wearer; 0 for none.</param>
 public sealed record ArmorDefinition(
@@ -211,7 +213,18 @@ public sealed record ArmorDefinition(
     int ArmorClass,
     int? MaxDexterityBonus,
     int StrengthRequirement,
-    bool StealthDisadvantage);
+    bool StealthDisadvantage)
+{
+    /// <summary>
+    /// What a wearer's Dexterity modifier adds to this armor's AC (p. 92): all of it for Light armor, up to the cap for
+    /// Medium (a negative modifier in full), and nothing for Heavy armor or a Shield, whatever the modifier.
+    /// </summary>
+    public int DexterityBonus(int dexterityModifier) => Category switch
+    {
+        ArmorCategory.Heavy or ArmorCategory.Shield => 0,
+        _ => Math.Min(dexterityModifier, MaxDexterityBonus ?? int.MaxValue),
+    };
+}
 
 /// <summary>
 /// All loaded content: what a run is created from, alongside its seed (see <see cref="Run.Create(ulong, RunSetup?, ContentCatalog?)"/>).

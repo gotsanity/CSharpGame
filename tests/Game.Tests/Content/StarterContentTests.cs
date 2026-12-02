@@ -111,7 +111,7 @@ public class StarterContentTests
         Assert.Equal([Ability.Strength, Ability.Dexterity], fighter.PrimaryAbilities);
         Assert.Equal([Ability.Strength, Ability.Constitution], fighter.SavingThrows);
         Assert.Equal([ArmorCategory.Light, ArmorCategory.Medium, ArmorCategory.Heavy, ArmorCategory.Shield], fighter.ArmorTraining);
-        Assert.Equal(["A", "B", "C"], fighter.StartingEquipment.Select(o => o.Option));
+        Assert.Equal([EquipmentChoice.A, EquipmentChoice.B, EquipmentChoice.C], fighter.StartingEquipment.Select(o => o.Option));
         Assert.Equal(
             "Chain Mail, Greatsword, Flail, 8 Javelin, Dungeoneer's Pack, 4 GP",
             Describe(content, fighter.StartingEquipment[0]));

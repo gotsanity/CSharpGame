@@ -224,7 +224,7 @@ public readonly record struct ContentFingerprint(ulong Value)
         hash.Add(options.Count);
         foreach (var option in options)
         {
-            hash.Add(option.Option);
+            hash.Add((int)option.Option);
             hash.Add(option.Items.Count);
             foreach (var item in option.Items)
             {

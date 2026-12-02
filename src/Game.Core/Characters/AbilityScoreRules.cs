@@ -158,4 +158,33 @@ public static class AbilityScoreRules
         ArgumentNullException.ThrowIfNull(abilities);
         return abilities.Aggregate(All(0), (sum, ability) => sum.With(ability, 1));
     }
+
+    /// <summary>
+    /// Every increase a background with these three abilities allows (p. 21, 83): +2 to one and +1 to another, for
+    /// each ordered pair, then +1 to each of the three. Any other set of increases breaks the rules.
+    /// </summary>
+    public static ValueList<AbilityScores> IncreaseOptions(IReadOnlyList<Ability> abilities)
+    {
+        ArgumentNullException.ThrowIfNull(abilities);
+        var options = new List<AbilityScores>();
+        foreach (var two in abilities)
+        {
+            options.AddRange(abilities.Where(one => one != two).Select(one => PlusTwoPlusOne(two, one)));
+        }
+
+        options.Add(PlusOneEach(abilities));
+        return new ValueList<AbilityScores>(options);
+    }
+
+    /// <summary>A set of increases as text, e.g. "+2 Strength, +1 Dexterity"; abilities in the SRD's order.</summary>
+    public static string DescribeIncreases(AbilityScores increases)
+    {
+        ArgumentNullException.ThrowIfNull(increases);
+        var raised = Abilities.Where(a => increases.Of(a) != 0).OrderByDescending(increases.Of).ThenBy(a => a);
+        return string.Join(", ", raised.Select(a => $"+{increases.Of(a)} {a}"));
+    }
+
+    /// <summary>The point-buy costs as text: "8 costs 0, 9 costs 1, ... 15 costs 9".</summary>
+    public static string DescribePointCosts() =>
+        string.Join(", ", Enumerable.Range(PointBuyMinimum, PointBuyMaximum - PointBuyMinimum + 1).Select(s => $"{s} costs {PointCost(s)}"));
 }

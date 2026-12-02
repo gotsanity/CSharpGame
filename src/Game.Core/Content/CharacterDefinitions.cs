@@ -53,10 +53,18 @@ public enum FeatCategory
 /// <param name="Note">What the SRD adds in brackets, e.g. "prayers" for Book (prayers); null for none.</param>
 public sealed record EquipmentItem(string ItemId, int Quantity = 1, string? Note = null);
 
+/// <summary>The SRD's letters for starting-equipment options ("Choose A, B, or C"); no class or background offers more.</summary>
+public enum EquipmentChoice
+{
+    A,
+    B,
+    C,
+}
+
 /// <summary>One lettered choice of starting equipment: a package of items and coins, or coins alone.</summary>
-/// <param name="Option">The SRD's letter for it: "A", "B" or "C".</param>
+/// <param name="Option">The SRD's letter for it.</param>
 /// <param name="Gold">Gold pieces (GP) the option gives.</param>
-public sealed record EquipmentOption(string Option, ValueList<EquipmentItem> Items, int Gold);
+public sealed record EquipmentOption(EquipmentChoice Option, ValueList<EquipmentItem> Items, int Gold);
 
 /// <summary>How many skills a class lets you choose, and from which.</summary>
 public sealed record SkillChoice(int Count, ValueList<Skill> From);

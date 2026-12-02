@@ -114,6 +114,9 @@ public static class ContentLoader
             Item,
             Tool,
             Feat,
+
+            /// <summary>Not a single entry: a species that gives an Origin feat of your choice needs one to exist.</summary>
+            AnyOriginFeat,
         }
 
         public void Read(ContentSource source)
@@ -188,14 +191,11 @@ public static class ContentLoader
         /// </summary>
         private void CheckReferences()
         {
-            foreach (var (id, source) in _armorIds.Concat(_gearIds).Where(pair => _weaponIds.ContainsKey(pair.Key)).OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            // Each id is reported once, against the file of its last use (weapons, then armor, then gear).
+            var items = _weaponIds.Concat(_armorIds).Concat(_gearIds).GroupBy(pair => pair.Key, StringComparer.Ordinal);
+            foreach (var shared in items.Where(g => g.Count() > 1).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
-                _errors.Add(new ContentError(source, null, $"the item id '{id}' is used by more than one weapon, armor or gear entry"));
-            }
-
-            foreach (var (id, source) in _gearIds.Where(pair => _armorIds.ContainsKey(pair.Key)).OrderBy(pair => pair.Key, StringComparer.Ordinal))
-            {
-                _errors.Add(new ContentError(source, null, $"the item id '{id}' is used by more than one weapon, armor or gear entry"));
+                _errors.Add(new ContentError(shared.Last().Value, null, $"the item id '{shared.Key}' is used by more than one weapon, armor or gear entry"));
             }
 
             foreach (var reference in _references)
@@ -206,6 +206,8 @@ public static class ContentLoader
                         $"names an unknown item \"{reference.Id}\" (no weapon, armor or gear has that id)",
                     ReferenceKind.Tool when !_gearIds.ContainsKey(reference.Id) => $"names an unknown tool \"{reference.Id}\" (no gear has that id)",
                     ReferenceKind.Feat => FeatProblem(reference),
+                    ReferenceKind.AnyOriginFeat when !_feats.Exists(f => f.Category == FeatCategory.Origin) =>
+                        "gives an Origin feat of your choice, but no origin feat is loaded",
                     _ => null,
                 };
                 if (message is not null)
@@ -627,14 +629,14 @@ public static class ContentLoader
         private ClassDefinition ReadClass(EntryReader entry, string id)
         {
             var (name, page) = ReadCommon(entry);
-            var primary = entry.EnumList<Ability>("primaryAbilities", required: true, minCount: 1);
+            var primary = entry.EnumList<Ability>("primaryAbilities", required: true, minCount: 1, maxCount: 2);
             var hitDie = entry.RequiredInt("hitDie", 6, 12);
             if (hitDie is not (6 or 8 or 10 or 12))
             {
                 entry.Error("hitDie", $"must be 6, 8, 10 or 12 (a D6 to D12 Hit Point Die), not {hitDie}");
             }
 
-            var saves = entry.EnumList<Ability>("savingThrows", required: true, minCount: 2);
+            var saves = entry.EnumList<Ability>("savingThrows", required: true, minCount: 2, maxCount: 2);
             var skills = new SkillChoice(0, new ValueList<Skill>([]));
             if (entry.RequiredObject("skillProficiencies") is { } skillReader)
             {
@@ -667,6 +669,12 @@ public static class ContentLoader
             var tools = entry.OptionalStrings("toolProficiencies");
             for (var i = 0; i < tools.Count; i++)
             {
+                if (tools.Take(i).Contains(tools[i], StringComparer.Ordinal))
+                {
+                    entry.Error($"toolProficiencies[{i}]", $"repeats \"{tools[i]}\"");
+                    continue;
+                }
+
                 Refer(entry, $"toolProficiencies[{i}]", tools[i], ReferenceKind.Tool);
             }
 
@@ -685,7 +693,7 @@ public static class ContentLoader
                 equipment);
         }
 
-        private static SpeciesDefinition ReadSpecies(EntryReader entry, string id)
+        private SpeciesDefinition ReadSpecies(EntryReader entry, string id)
         {
             var (name, page) = ReadCommon(entry);
             var sizes = entry.EnumList<CreatureSize>("sizes", required: true, minCount: 1);
@@ -694,6 +702,11 @@ public static class ContentLoader
             var resistances = entry.EnumList<DamageType>("resistances", required: false);
             var hitPointBonus = entry.OptionalInt("hitPointBonusPerLevel", 0, 10) ?? 0;
             var originFeat = entry.OptionalBool("originFeat");
+            if (originFeat)
+            {
+                _references.Add(new Reference(entry.Source, entry.Entry, entry.PathOf("originFeat"), string.Empty, ReferenceKind.AnyOriginFeat, null));
+            }
+
             var choice = entry.OptionalObject("choice") is { } choiceReader ? ReadSpeciesChoice(choiceReader) : null;
             var traits = entry.OptionalStrings("traits");
             return new SpeciesDefinition(
@@ -802,11 +815,21 @@ public static class ContentLoader
             var listRead = entry.ErrorCount == errorsBefore;
             foreach (var reader in readers)
             {
-                var expected = ((char)('A' + options.Count)).ToString();
-                var letter = reader.RequiredString("option");
-                if (letter.Length > 0 && !string.Equals(letter, expected, StringComparison.Ordinal))
+                var expected = (EquipmentChoice)options.Count;
+                var text = reader.RequiredString("option");
+                var letter = expected;
+                if (text.Length > 0)
                 {
-                    reader.Error("option", $"must be \"{expected}\": options are lettered A, B, C and so on, in order, not \"{letter}\"");
+                    // Letters are written as the SRD prints them, upper case, so they are not EnumNames' lower-case spelling.
+                    var known = Enum.GetValues<EquipmentChoice>().Select(c => c.ToString()).ToList();
+                    if (!known.Contains(text, StringComparer.Ordinal))
+                    {
+                        reader.Error("option", $"must be one of {string.Join(", ", known)}, not \"{text}\"");
+                    }
+                    else if (!string.Equals(text, expected.ToString(), StringComparison.Ordinal))
+                    {
+                        reader.Error("option", $"must be \"{expected}\": options are lettered A, B, C in order, not \"{text}\"");
+                    }
                 }
 
                 var items = new List<EquipmentItem>();

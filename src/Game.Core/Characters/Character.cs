@@ -27,16 +27,18 @@ public sealed record CharacterChoices(
     public FeatGrant? SpeciesFeat { get; init; }
 
     /// <summary>The class's starting-equipment option, by letter.</summary>
-    public string ClassEquipment { get; init; } = "A";
+    public EquipmentChoice ClassEquipment { get; init; } = EquipmentChoice.A;
 
     /// <summary>The background's equipment option, by letter.</summary>
-    public string BackgroundEquipment { get; init; } = "A";
+    public EquipmentChoice BackgroundEquipment { get; init; } = EquipmentChoice.A;
 }
 
 /// <summary>
-/// A created level 1 character: the choices it was made from and everything they work out to. Only
-/// <see cref="CharacterCreation.Create"/> makes one, so a character always follows the SRD rules for the content it
-/// was created from; a run is created from it (see <see cref="Run.Create(ulong, RunSetup?, ContentCatalog?, Character?)"/>).
+/// A created level 1 character: the choices it was made from and everything they work out to. Its constructor is
+/// internal and <see cref="CharacterCreation.Create"/> is what makes one, but a copy can still be changed with a
+/// <c>with</c> expression, so nothing guarantees an arbitrary instance follows the rules. That is why
+/// <see cref="Run.Create(ulong, RunSetup?, ContentCatalog?, Character?)"/> rebuilds the character from its choices
+/// against the run's content and refuses one that does not match.
 /// </summary>
 public sealed record Character
 {

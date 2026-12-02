@@ -59,7 +59,7 @@ public static class CharacterCreation
         var equipment = Merge(classEquipment.Items.Concat(backgroundEquipment.Items));
         var (armor, shield) = Worn(content, @class, equipment);
         var dexterity = AbilityScoreRules.Modifier(scores.Dexterity);
-        var armorClass = (armor is null ? 10 + dexterity : armor.ArmorClass + Math.Min(dexterity, armor.MaxDexterityBonus ?? int.MaxValue))
+        var armorClass = (armor is null ? 10 + dexterity : armor.ArmorClass + armor.DexterityBonus(dexterity))
             + (shield?.ArmorClass ?? 0);
         var speed = option?.SpeedFeet ?? species.SpeedFeet;
         if (armor is not null && armor.StrengthRequirement > scores.Strength)
@@ -107,10 +107,7 @@ public static class CharacterCreation
 
     private static void CheckIncreases(BackgroundDefinition background, CharacterChoices choices, List<string> errors)
     {
-        var increases = AbilityScoreRules.Abilities.Select(a => (Ability: a, By: choices.BackgroundIncreases.Of(a))).Where(i => i.By != 0).ToList();
-        var pattern = string.Join("+", increases.Select(i => i.By).OrderDescending());
-        var allowed = increases.All(i => background.AbilityScores.Contains(i.Ability));
-        if (!allowed || pattern is not ("2+1" or "1+1+1"))
+        if (!AbilityScoreRules.IncreaseOptions(background.AbilityScores).Contains(choices.BackgroundIncreases))
         {
             errors.Add(
                 $"The {background.Name} background increases {string.Join(", ", background.AbilityScores)}: one by 2 and another by 1, "
@@ -181,50 +178,72 @@ public static class CharacterCreation
             return feats;
         }
 
-        var feat = content.Feats.FirstOrDefault(f => f.Id == grant.FeatId);
-        if (feat is null || feat.Category != FeatCategory.Origin)
+        if (SpeciesFeatProblem(content, background, grant) is { } problem)
         {
-            errors.Add($"\"{grant.FeatId}\" is not an Origin feat.");
+            errors.Add(problem);
             return feats;
-        }
-
-        if (feat.SpellLists.Count > 0 && (grant.SpellList is not { } list || !feat.SpellLists.Contains(list)))
-        {
-            errors.Add($"{feat.Name} needs a spell list: one of {string.Join(", ", feat.SpellLists)}.");
-            return feats;
-        }
-
-        if (feat.SpellLists.Count == 0 && grant.SpellList is not null)
-        {
-            errors.Add($"{feat.Name} draws on no spell list.");
-            return feats;
-        }
-
-        if (feats.Any(f => f.FeatId == feat.Id))
-        {
-            if (!feat.Repeatable)
-            {
-                errors.Add($"{feat.Name} can be taken only once, and the {background.Name} background already gives it.");
-                return feats;
-            }
-
-            if (feat.SpellLists.Count > 0 && feats.Any(f => f.FeatId == feat.Id && f.SpellList == grant.SpellList))
-            {
-                errors.Add($"{feat.Name} taken again must use a different spell list than the {background.Name} background's {grant.SpellList}.");
-                return feats;
-            }
         }
 
         feats.Add(grant);
         return feats;
     }
 
-    private static EquipmentOption? Option(ValueList<EquipmentOption> options, string letter, string owner, List<string> errors)
+    /// <summary>
+    /// The Origin feats a species that gives one (the Human's Versatile) may take alongside a background: every Origin
+    /// feat, once per spell list for one that draws on several, less what the background's own feat rules out (a feat
+    /// that is not repeatable; Magic Initiate on the list the background already uses). In id order, then list order.
+    /// </summary>
+    public static ValueList<FeatGrant> SpeciesFeatChoices(ContentCatalog content, BackgroundDefinition background)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(background);
+        return new ValueList<FeatGrant>(
+            content.Feats
+                .Where(f => f.Category == FeatCategory.Origin)
+                .SelectMany(f => f.SpellLists.Count == 0 ? [new FeatGrant(f.Id)] : f.SpellLists.Select(l => new FeatGrant(f.Id, l)))
+                .Where(g => SpeciesFeatProblem(content, background, g) is null));
+    }
+
+    /// <summary>Why a species' feat may not be taken alongside the background's, or null if it may.</summary>
+    private static string? SpeciesFeatProblem(ContentCatalog content, BackgroundDefinition background, FeatGrant grant)
+    {
+        var feat = content.Feats.FirstOrDefault(f => f.Id == grant.FeatId);
+        if (feat is null || feat.Category != FeatCategory.Origin)
+        {
+            return $"\"{grant.FeatId}\" is not an Origin feat.";
+        }
+
+        if (feat.SpellLists.Count > 0 && (grant.SpellList is not { } list || !feat.SpellLists.Contains(list)))
+        {
+            return $"{feat.Name} needs a spell list: one of {string.Join(", ", feat.SpellLists)}.";
+        }
+
+        if (feat.SpellLists.Count == 0 && grant.SpellList is not null)
+        {
+            return $"{feat.Name} draws on no spell list.";
+        }
+
+        if (background.Feat.FeatId != feat.Id)
+        {
+            return null;
+        }
+
+        if (!feat.Repeatable)
+        {
+            return $"{feat.Name} can be taken only once, and the {background.Name} background already gives it.";
+        }
+
+        return feat.SpellLists.Count > 0 && background.Feat.SpellList == grant.SpellList
+            ? $"{feat.Name} taken again must use a different spell list than the {background.Name} background's {grant.SpellList}."
+            : null;
+    }
+
+    private static EquipmentOption? Option(ValueList<EquipmentOption> options, EquipmentChoice letter, string owner, List<string> errors)
     {
         var option = options.FirstOrDefault(o => o.Option == letter);
         if (option is null)
         {
-            errors.Add($"{owner} offers equipment options {string.Join(", ", options.Select(o => o.Option))}, not \"{letter}\".");
+            errors.Add($"{owner} offers equipment options {string.Join(", ", options.Select(o => o.Option))}, not {letter}.");
         }
 
         return option;
