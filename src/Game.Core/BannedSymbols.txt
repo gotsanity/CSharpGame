@@ -1,0 +1,13 @@
+P:System.DateTime.Now;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+P:System.DateTime.UtcNow;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+P:System.DateTime.Today;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+P:System.DateTimeOffset.Now;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+P:System.DateTimeOffset.UtcNow;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+P:System.Environment.TickCount;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+P:System.Environment.TickCount64;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+T:System.Diagnostics.Stopwatch;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+T:System.TimeProvider;The simulation reads no wall-clock time (ADR-0003). Time is measured in ticks.
+T:System.Threading.Timer;The simulation reads no wall-clock time (ADR-0003). The front end advances the clock.
+T:System.Timers.Timer;The simulation reads no wall-clock time (ADR-0003). The front end advances the clock.
+T:System.Random;All randomness comes from the run's seeded GameRandom (ADR-0003).
+T:System.Guid;Guids are a hidden source of randomness (ADR-0003).

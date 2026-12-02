@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Game.Tui</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      Pinned to exactly 2.6.0: v2 minor versions may still make planned API breaks.
+      Upgrade deliberately, after reading the release notes.
+      PrivateAssets="all" stops Terminal.Gui flowing to projects that reference this one,
+      so its types are never visible outside the front end.
+    -->
+    <PackageReference Include="Terminal.Gui" Version="[2.6.0]" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Game.Core\Game.Core.csproj" />
+  </ItemGroup>
+
+</Project>
