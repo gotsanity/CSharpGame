@@ -14,10 +14,15 @@ public abstract record PendingActionCommand(long Tick, CreatureId Creature) : Cr
 /// <summary>Pick up what lies on the creature's tile.</summary>
 public sealed record PickUpCommand(long Tick, CreatureId Creature) : PendingActionCommand(Tick, Creature);
 
-/// <summary>Open or close the door next to the creature in <paramref name="Direction"/>.</summary>
+/// <summary>
+/// Open or close the door next to the creature in <paramref name="Direction"/>. A locked door opens, and stays
+/// unlocked, only for a creature holding its key; a door with something standing in it cannot be closed.
+/// </summary>
 /// <param name="Direction">Where the door is; null means the creature's only adjacent door, if it has just one.</param>
-public sealed record OpenCloseCommand(long Tick, CreatureId Creature, Direction? Direction) : PendingActionCommand(Tick, Creature)
+public sealed record OpenCloseCommand(long Tick, CreatureId Creature, Direction? Direction) : CreatureCommand(Tick, Creature)
 {
+    internal override void ApplyTo(World world, Creature creature) => world.OpenOrClose(creature, Direction, Tick);
+
     internal override void Validate(World world)
     {
         if (Direction is { } direction && !Enum.IsDefined(direction))

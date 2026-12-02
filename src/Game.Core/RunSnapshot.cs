@@ -31,6 +31,18 @@ public sealed record RunSnapshot(
     /// <summary>Where the stairs down are, or null where there are none: on the last floor, or a hand-built one.</summary>
     public required Position? Stairs { get; init; }
 
+    /// <summary>The doors of the current floor as they stand now, in the floor's order. None on a hand-built floor.</summary>
+    public required ValueList<Door> Doors { get; init; }
+
+    /// <summary>The keys still lying on the current floor.</summary>
+    public required ValueList<KeyPlacement> Keys { get; init; }
+
+    /// <summary>The keys the player holds, each by the position of the door it unlocks. Left behind on the stairs.</summary>
+    public required ValueList<Position> KeysHeld { get; init; }
+
+    /// <summary>The current floor's rooms that have a special role, in room id order.</summary>
+    public required ValueList<SpecialRoom> SpecialRooms { get; init; }
+
     /// <summary>Whether the run is over: the player has died, and the world has stopped.</summary>
     public bool Ended { get; init; }
 
@@ -40,6 +52,9 @@ public sealed record RunSnapshot(
     /// <summary>The creature the player has selected to attack, if any: the nearest visible hostile unless Tab picked another.</summary>
     public CreatureSnapshot? Target => Player.Target is { } target ? Creatures.Single(c => c.Id == target) : null;
 }
+
+/// <summary>A room with a special role, and the floor tiles inside its walls.</summary>
+public sealed record SpecialRoom(int Room, RoomRole Role, TileRect Bounds);
 
 /// <param name="Id">The creature's id.</param>
 /// <param name="Position">The tile the creature stands on.</param>

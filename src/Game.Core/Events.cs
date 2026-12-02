@@ -36,3 +36,27 @@ public enum IgnoredBecause
 
 /// <summary>A command addressed to <paramref name="Creature"/> did nothing, because that creature is not in the world.</summary>
 public sealed record CommandIgnored(long Tick, CreatureId Creature, IgnoredBecause Reason) : GameEvent(Tick);
+
+/// <summary>A creature opened the door at <paramref name="At"/>.</summary>
+public sealed record DoorOpened(long Tick, CreatureId Creature, Position At) : GameEvent(Tick);
+
+/// <summary>A creature closed the door at <paramref name="At"/>. It now blocks movement and sight.</summary>
+public sealed record DoorClosed(long Tick, CreatureId Creature, Position At) : GameEvent(Tick);
+
+/// <summary>A creature holding the key unlocked the door at <paramref name="At"/>; it opens at once and stays unlocked.</summary>
+public sealed record DoorUnlocked(long Tick, CreatureId Creature, Position At) : GameEvent(Tick);
+
+/// <summary>A creature without the key tried the locked door at <paramref name="At"/>, which stays shut.</summary>
+public sealed record DoorIsLocked(long Tick, CreatureId Creature, Position At) : GameEvent(Tick);
+
+/// <summary>A creature tried to close the door at <paramref name="At"/> while something stood in the doorway.</summary>
+public sealed record DoorwayBlocked(long Tick, CreatureId Creature, Position At) : GameEvent(Tick);
+
+/// <summary>
+/// A creature tried to open or close a door where there is none: no door in <paramref name="Direction"/>, or, with no
+/// direction, not exactly one door next to it.
+/// </summary>
+public sealed record NoDoorToOpenOrClose(long Tick, CreatureId Creature, Direction? Direction) : GameEvent(Tick);
+
+/// <summary>A creature walked onto a key at <paramref name="At"/> and picked it up; it unlocks the door at <paramref name="Door"/>.</summary>
+public sealed record KeyPickedUp(long Tick, CreatureId Creature, Position At, Position Door) : GameEvent(Tick);

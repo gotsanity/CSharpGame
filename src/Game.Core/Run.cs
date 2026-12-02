@@ -206,6 +206,10 @@ public sealed class Run
             FloorNumber = _world.FloorNumber,
             Stairs = _world.Stairs,
             Ended = _world.Ended,
+            Doors = _world.SnapshotDoors(),
+            Keys = _world.SnapshotKeys(),
+            KeysHeld = _world.SnapshotKeysHeld(),
+            SpecialRooms = _world.SnapshotSpecialRooms(),
         };
 
     /// <summary>A run without content (or with empty content) records no fingerprint.</summary>

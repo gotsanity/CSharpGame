@@ -3,8 +3,8 @@ using System.Collections.Immutable;
 namespace Game.Core;
 
 /// <summary>
-/// The world state a run's commands act on and its ticks advance: the floor, its creatures, pause, and what the
-/// player can see and has seen. Combat, targeting and monster behavior are in World.Combat.cs.
+/// The world state a run's commands act on and its ticks advance: the floor, its doors and keys, its creatures,
+/// pause, and what the player can see and has seen. Combat, targeting and monster behavior are in World.Combat.cs.
 /// </summary>
 internal sealed partial class World
 {
@@ -15,7 +15,13 @@ internal sealed partial class World
     // Exactly one of these is set: the world stands either on a hand-built floor or on a generated one.
     private readonly TileMap? _handBuiltMap;
     private GeneratedFloor? _generated;
+    private readonly List<Door> _doors = [];
+    private readonly List<KeyPlacement> _keys = [];
+    private readonly List<Position> _keysHeld = [];
     private bool[] _explored;
+
+    // The floor as creatures and sight meet it: its tiles, with every door that is not open standing as a wall.
+    private TileMap _blocking;
     private Creature? _viewer;
     private int _lastId;
 
@@ -31,12 +37,16 @@ internal sealed partial class World
         : this(events, floor.Tiles, random)
     {
         _generated = new GeneratedFloor(floor, runSeed);
+        _doors.AddRange(floor.Doors);
+        _keys.AddRange(floor.Keys);
+        _blocking = BlockingMap();
     }
 
     private World(List<GameEvent> events, TileMap map, GameRandom random)
     {
         _events = events;
         _random = random;
+        _blocking = map;
         _explored = new bool[map.Width * map.Height];
         Sight = Unseen(map);
     }
@@ -127,6 +137,14 @@ internal sealed partial class World
         var next = Floors.Generate(current.RunSeed, current.Floor.Number + 1);
         _generated = current with { Floor = next };
 
+        // Doors and keys belong to their floor too, and so do the keys the player was holding.
+        _doors.Clear();
+        _doors.AddRange(next.Doors);
+        _keys.Clear();
+        _keys.AddRange(next.Keys);
+        _keysHeld.Clear();
+        _blocking = BlockingMap();
+
         // Monsters belong to their floor: those of the floor above stay there. Ids are never reused.
         _creatures.RemoveAll(other => other != creature);
         _explored = new bool[Map.Width * Map.Height];
@@ -154,7 +172,11 @@ internal sealed partial class World
         var sightChanged = false;
         foreach (var creature in _creatures)
         {
-            sightChanged |= creature.AdvanceMovement(Map, IsOccupied, tick, _events);
+            if (creature.AdvanceMovement(_blocking, IsOccupied, tick, _events))
+            {
+                sightChanged = true;
+                PickUpKey(creature, tick);
+            }
         }
 
         foreach (var creature in _creatures)
@@ -173,12 +195,123 @@ internal sealed partial class World
         WorldTick++;
     }
 
+    /// <summary>
+    /// Opens or closes the door next to <paramref name="creature"/> in <paramref name="direction"/>, or its only
+    /// adjacent door when no direction is given. A locked door opens only for a holder of its key, and stays unlocked.
+    /// </summary>
+    public void OpenOrClose(Creature creature, Direction? direction, long tick)
+    {
+        int index;
+        if (direction is { } toward)
+        {
+            index = _doors.FindIndex(door => door.At == creature.Position.Step(toward));
+        }
+        else
+        {
+            var adjacent = Enum.GetValues<Direction>()
+                .Select(around => _doors.FindIndex(door => door.At == creature.Position.Step(around)))
+                .Where(found => found >= 0)
+                .ToList();
+            index = adjacent.Count == 1 ? adjacent[0] : -1;
+        }
+
+        if (index < 0)
+        {
+            _events.Add(new NoDoorToOpenOrClose(tick, creature.Id, direction));
+            return;
+        }
+
+        var at = _doors[index].At;
+        switch (_doors[index].State)
+        {
+            case DoorState.Open when IsOccupied(at):
+                _events.Add(new DoorwayBlocked(tick, creature.Id, at));
+                return;
+            case DoorState.Open:
+                _doors[index] = new Door(at, DoorState.Closed);
+                _events.Add(new DoorClosed(tick, creature.Id, at));
+                break;
+            case DoorState.Locked when creature != _viewer || !_keysHeld.Contains(at):
+                _events.Add(new DoorIsLocked(tick, creature.Id, at));
+                return;
+            case DoorState.Locked:
+                _doors[index] = new Door(at, DoorState.Open);
+                _events.Add(new DoorUnlocked(tick, creature.Id, at));
+                _events.Add(new DoorOpened(tick, creature.Id, at));
+                break;
+            default:
+                _doors[index] = new Door(at, DoorState.Open);
+                _events.Add(new DoorOpened(tick, creature.Id, at));
+                break;
+        }
+
+        _blocking = BlockingMap();
+        UpdateVision();
+    }
+
+    public ValueList<Door> SnapshotDoors() => new(_doors);
+
+    public ValueList<KeyPlacement> SnapshotKeys() => new(_keys);
+
+    public ValueList<Position> SnapshotKeysHeld() => new(_keysHeld);
+
+    public ValueList<SpecialRoom> SnapshotSpecialRooms() =>
+        _generated is { Floor: var floor }
+            ? new(floor.Rooms.Rooms
+                .Where(room => room.Id < floor.Roles.Count && floor.Roles[room.Id] != RoomRole.None)
+                .Select(room => new SpecialRoom(room.Id, floor.Roles[room.Id], room.Bounds)))
+            : new([]);
+
     public ValueList<CreatureSnapshot> SnapshotCreatures() => new(_creatures.Select(c => c.Snapshot(WorldTick)));
 
     public ExploredMap SnapshotExplored() => new(Map.Width, Map.Height, ImmutableArray.Create(_explored));
 
     /// <summary>The generated floor underfoot, and the run seed the floors below are generated from.</summary>
     private sealed record GeneratedFloor(FloorMap Floor, ulong RunSeed);
+
+    /// <summary>
+    /// Keys are picked up by walking onto them. Only the player picks them up for now; items proper come with #33.
+    /// </summary>
+    private void PickUpKey(Creature creature, long tick)
+    {
+        if (creature != _viewer || _keys.FindIndex(key => key.At == creature.Position) is not (>= 0 and var index))
+        {
+            return;
+        }
+
+        var key = _keys[index];
+        _keys.RemoveAt(index);
+        _keysHeld.Add(key.Door);
+        _events.Add(new KeyPickedUp(tick, creature.Id, key.At, key.Door));
+    }
+
+    private TileMap BlockingMap()
+    {
+        var map = Map;
+        if (_doors.TrueForAll(door => door.State == DoorState.Open))
+        {
+            return map;
+        }
+
+        var tiles = new Tile[map.Width * map.Height];
+        for (var y = 0; y < map.Height; y++)
+        {
+            for (var x = 0; x < map.Width; x++)
+            {
+                tiles[y * map.Width + x] = map[new Position(x, y)];
+            }
+        }
+
+        foreach (var door in _doors)
+        {
+            if (door.State != DoorState.Open && map.Contains(door.At))
+            {
+                tiles[door.At.Y * map.Width + door.At.X] = Tile.Wall;
+            }
+        }
+
+        return TileMap.FromTiles(map.Width, map.Height, tiles);
+    }
 
     private static Sight Unseen(TileMap map) =>
         new(map.Width, map.Height, ImmutableArray.Create(new byte[map.Width * map.Height]));
@@ -190,7 +323,7 @@ internal sealed partial class World
             return;
         }
 
-        Sight = Vision.SightOf(Map, _viewer.Position, _viewer.DarkvisionFeet, Lights());
+        Sight = Vision.SightOf(_blocking, _viewer.Position, _viewer.DarkvisionFeet, Lights());
         for (var y = 0; y < Map.Height; y++)
         {
             for (var x = 0; x < Map.Width; x++)

@@ -22,7 +22,7 @@ internal static class Walker
     }
 
     /// <summary>
-    /// Walks the player to <paramref name="target"/> along a shortest 8-way path over floor tiles, stopping on it.
+    /// Walks the player to <paramref name="target"/> along a shortest 8-way path over floor tiles and open doors, stopping on it.
     /// Each step is a move pressed and released, then the 10 ticks a 30-ft creature needs before its next step.
     /// The path is worked out afresh before each step around the other living creatures, which block movement;
     /// when they block every way, the player waits a moment.
@@ -44,11 +44,36 @@ internal static class Walker
         }
     }
 
+    /// <summary>Every tile the player could walk to from <paramref name="from"/> as the doors stand now.</summary>
+    public static HashSet<Position> Reachable(RunSnapshot snapshot, Position from)
+    {
+        var shut = Shut(snapshot);
+        var seen = new HashSet<Position> { from };
+        var frontier = new Queue<Position>([from]);
+        while (frontier.TryDequeue(out var position))
+        {
+            foreach (var direction in Enum.GetValues<Direction>())
+            {
+                var next = position.Step(direction);
+                if (snapshot.Map[next] == Tile.Floor && !shut.Contains(next) && seen.Add(next))
+                {
+                    frontier.Enqueue(next);
+                }
+            }
+        }
+
+        return seen;
+    }
+
+    private static HashSet<Position> Shut(RunSnapshot snapshot) =>
+        snapshot.Doors.Where(door => door.State != DoorState.Open).Select(door => door.At).ToHashSet();
+
     private static Direction? FirstStep(RunSnapshot snapshot, Position to)
     {
         var map = snapshot.Map;
         var from = snapshot.Player.Position;
         var blocked = snapshot.Creatures.Where(c => !c.IsDead && c.Id != snapshot.PlayerId).Select(c => c.Position).ToHashSet();
+        blocked.UnionWith(Shut(snapshot));
         var cameFrom = new Dictionary<Position, (Position From, Direction Direction)>();
         var frontier = new Queue<Position>([from]);
         var seen = new HashSet<Position> { from };
