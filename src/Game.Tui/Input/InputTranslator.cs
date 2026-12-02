@@ -6,10 +6,14 @@ namespace Game.Tui.Input;
 /// Turns key events into tick-stamped simulation commands.
 /// </summary>
 /// <remarks>
-/// Fallback mode, for terminals that do not report key releases: W/A/S/D move in the four main
-/// directions and Q/E/Z/C diagonally; Space pauses. Without key-up events a held key looks like a stream
-/// of repeated presses, so a move is held while presses keep arriving and stopped once they have been
-/// quiet for <see cref="FallbackHoldTicks"/>. Chord mode and rebinding come later (issue #3).
+/// W/A/S/D move in the four main directions and Q/E/Z/C diagonally; Space pauses. A move is held while
+/// presses (or repeats) keep arriving and stopped once they have been quiet for <see cref="FallbackHoldTicks"/>.
+/// <para>
+/// In fallback mode the terminal reports no key releases, so a held key is indistinguishable from repeated
+/// presses; Space presses within <see cref="PauseRepeatTicks"/> of the last are therefore taken as key repeat.
+/// Terminals that report releases also flag repeats, so there every fresh Space press toggles pause and a quick
+/// pause-unpause works. Chorded movement for those terminals, and rebinding, come later (issue #3).
+/// </para>
 /// </remarks>
 public sealed class InputTranslator
 {
@@ -19,31 +23,34 @@ public sealed class InputTranslator
     /// </summary>
     public const int FallbackHoldTicks = 6;
 
-    /// <summary>Space presses closer together than this are key repeat from holding Space, not new presses.</summary>
+    /// <summary>In fallback mode, Space presses closer together than this are key repeat, not new presses.</summary>
     public const int PauseRepeatTicks = 6;
 
     private readonly CreatureId _player;
+    private readonly bool _terminalReportsKeyReleases;
     private long? _moveHeldUntil;
+    private long? _lastPausePress;
 
     /// <param name="player">The creature that movement keys move.</param>
-    public InputTranslator(CreatureId player)
+    /// <param name="terminalReportsKeyReleases">
+    /// Whether the terminal reports key releases and repeats; false selects fallback mode.
+    /// </param>
+    public InputTranslator(CreatureId player, bool terminalReportsKeyReleases)
     {
         _player = player;
+        _terminalReportsKeyReleases = terminalReportsKeyReleases;
     }
-    private long? _lastPausePress;
 
     public IReadOnlyList<Command> Translate(KeyInput input, long tick)
     {
-        if (input.Transition != KeyTransition.Down)
+        if (input.Transition == KeyTransition.Up)
         {
             return [];
         }
 
         if (input.Key == ' ')
         {
-            var isRepeat = tick - _lastPausePress < PauseRepeatTicks;
-            _lastPausePress = tick;
-            return isRepeat ? [] : [new TogglePauseCommand(tick)];
+            return TranslatePause(input.Transition, tick);
         }
 
         if (FallbackDirection(input.Key) is { } direction)
@@ -69,6 +76,23 @@ public sealed class InputTranslator
 
         _moveHeldUntil = null;
         return [new StopCommand(tick, _player)];
+    }
+
+    private IReadOnlyList<Command> TranslatePause(KeyTransition transition, long tick)
+    {
+        if (transition == KeyTransition.Repeat)
+        {
+            return [];
+        }
+
+        if (_terminalReportsKeyReleases)
+        {
+            return [new TogglePauseCommand(tick)];
+        }
+
+        var isRepeat = tick - _lastPausePress < PauseRepeatTicks;
+        _lastPausePress = tick;
+        return isRepeat ? [] : [new TogglePauseCommand(tick)];
     }
 
     private static Direction? FallbackDirection(char key) => char.ToUpperInvariant(key) switch

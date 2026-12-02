@@ -28,7 +28,7 @@ internal sealed class GameWindow : Window
     {
         _app = app;
         _run = run;
-        _input = new InputTranslator(run.PlayerId);
+        _input = new InputTranslator(run.PlayerId, KeyMapping.TerminalReportsKeyReleases(app.Driver));
         Title = "CSharpGame";
 
         var snapshot = run.Snapshot();

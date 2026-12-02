@@ -2,7 +2,13 @@ namespace Game.Tui.Input;
 
 public enum KeyTransition
 {
+    /// <summary>A key went down. In fallback mode, key repeat also arrives as Down.</summary>
     Down,
+
+    /// <summary>Key repeat from a held key, on terminals that flag repeats.</summary>
+    Repeat,
+
+    /// <summary>A key was released; only terminals that report releases send these.</summary>
     Up,
 }
 
@@ -13,6 +19,8 @@ public enum KeyTransition
 public readonly record struct KeyInput(char Key, KeyTransition Transition)
 {
     public static KeyInput Down(char key) => new(key, KeyTransition.Down);
+
+    public static KeyInput Repeat(char key) => new(key, KeyTransition.Repeat);
 
     public static KeyInput Up(char key) => new(key, KeyTransition.Up);
 }
