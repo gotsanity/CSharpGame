@@ -49,6 +49,41 @@ public sealed class TileMap : IEquatable<TileMap>
         return new TileMap(width, height, tiles.MoveToImmutable());
     }
 
+    /// <summary>
+    /// A hand-drawn floor, one string per row from north to south: <c>#</c> is wall and <c>.</c> is floor. Rows
+    /// must all be the same length.
+    /// </summary>
+    public static TileMap FromRows(params IReadOnlyList<string> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0 || rows[0].Length == 0)
+        {
+            throw new ArgumentException("A floor needs at least one tile.", nameof(rows));
+        }
+
+        var width = rows[0].Length;
+        var tiles = ImmutableArray.CreateBuilder<Tile>(width * rows.Count);
+        foreach (var row in rows)
+        {
+            if (row.Length != width)
+            {
+                throw new ArgumentException("Every row must be the same length.", nameof(rows));
+            }
+
+            foreach (var glyph in row)
+            {
+                tiles.Add(glyph switch
+                {
+                    '#' => Tile.Wall,
+                    '.' => Tile.Floor,
+                    _ => throw new ArgumentException($"'{glyph}' is not a tile; use '#' or '.'.", nameof(rows)),
+                });
+            }
+        }
+
+        return new TileMap(width, rows.Count, tiles.MoveToImmutable());
+    }
+
     public bool Equals(TileMap? other) =>
         other is not null
         && Width == other.Width

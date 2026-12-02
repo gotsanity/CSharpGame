@@ -1,16 +1,25 @@
+using System.Collections.Immutable;
+
 namespace Game.Core;
 
-/// <summary>The world state a run's commands act on and its ticks advance: the floor, its creatures, and pause.</summary>
+/// <summary>
+/// The world state a run's commands act on and its ticks advance: the floor, its creatures, pause, and what the
+/// player can see and has seen.
+/// </summary>
 internal sealed class World
 {
     // Kept in id order, so every per-tick pass over creatures runs in a stable order (ADR-0003).
     private readonly List<Creature> _creatures = [];
     private readonly List<GameEvent> _events;
+    private readonly bool[] _explored;
+    private Creature? _viewer;
 
     public World(TileMap map, List<GameEvent> events)
     {
         Map = map;
         _events = events;
+        _explored = new bool[map.Width * map.Height];
+        Sight = new Sight(map.Width, map.Height, ImmutableArray.Create(new byte[map.Width * map.Height]));
     }
 
     public TileMap Map { get; }
@@ -19,11 +28,22 @@ internal sealed class World
 
     public long WorldTick { get; private set; }
 
-    public Creature AddCreature(Position position, int speedFeet)
+    /// <summary>What the viewer (the player) can see at the end of the last world tick.</summary>
+    public Sight Sight { get; private set; }
+
+    public Creature AddCreature(Position position, int speedFeet, int darkvisionFeet = 0, bool carriesLitTorch = false)
     {
-        var creature = new Creature(new CreatureId(_creatures.Count + 1), position, speedFeet);
+        var creature = new Creature(new CreatureId(_creatures.Count + 1), position, speedFeet, darkvisionFeet, carriesLitTorch);
         _creatures.Add(creature);
+        UpdateVision();
         return creature;
+    }
+
+    /// <summary>Makes <paramref name="creature"/> the one whose sight and explored map the world tracks.</summary>
+    public void SetViewer(Creature creature)
+    {
+        _viewer = creature;
+        UpdateVision();
     }
 
     public bool HasCreature(CreatureId id) => FindCreature(id) is not null;
@@ -46,15 +66,55 @@ internal sealed class World
             return;
         }
 
+        var sightChanged = false;
         foreach (var creature in _creatures)
         {
-            creature.AdvanceMovement(Map, tick, _events);
+            sightChanged |= creature.AdvanceMovement(Map, tick, _events);
+        }
+
+        foreach (var creature in _creatures)
+        {
+            sightChanged |= creature.AdvanceTorch(tick, _events);
+        }
+
+        // Sight only changes when a creature (and any light it carries) moves or a light goes out.
+        if (sightChanged)
+        {
+            UpdateVision();
         }
 
         WorldTick++;
     }
 
     public ValueList<CreatureSnapshot> SnapshotCreatures() => new(_creatures.Select(c => c.Snapshot()));
+
+    public ExploredMap SnapshotExplored() => new(Map.Width, Map.Height, ImmutableArray.Create(_explored));
+
+    private void UpdateVision()
+    {
+        if (_viewer is null)
+        {
+            return;
+        }
+
+        var lights = new List<LightSource>();
+        foreach (var creature in _creatures)
+        {
+            if (creature.Light is { } light)
+            {
+                lights.Add(light);
+            }
+        }
+
+        Sight = Vision.SightOf(Map, _viewer.Position, _viewer.DarkvisionFeet, lights);
+        for (var y = 0; y < Map.Height; y++)
+        {
+            for (var x = 0; x < Map.Width; x++)
+            {
+                _explored[y * Map.Width + x] |= Sight.CanSee(new Position(x, y));
+            }
+        }
+    }
 
     private Creature? FindCreature(CreatureId id)
     {

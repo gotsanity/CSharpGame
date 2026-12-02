@@ -17,6 +17,7 @@ public sealed class Run
     private const int PlayerSpeedFeet = 30;
 
     private readonly ulong _seed;
+    private readonly RunSetup? _setup;
     private readonly World _world;
     private readonly SortedDictionary<long, List<Command>> _pending = [];
     private readonly List<GameEvent> _events = [];
@@ -24,18 +25,49 @@ public sealed class Run
     private readonly IReadOnlyList<GameEvent> _eventsView;
     private long _tick;
 
-    private Run(ulong seed)
+    private Run(ulong seed, RunSetup? setup)
     {
         _seed = seed;
+        _setup = setup;
         _eventsView = _events.AsReadOnly();
         var random = new GameRandom(seed);
-        var map = TileMap.Room(width: random.NextInt(15, 41), height: random.NextInt(8, 21));
-        var start = new Position(random.NextInt(1, map.Width - 1), random.NextInt(1, map.Height - 1));
-        _world = new World(map, _events);
-        PlayerId = _world.AddCreature(start, PlayerSpeedFeet).Id;
+        if (setup is null)
+        {
+            var map = TileMap.Room(width: random.NextInt(15, 41), height: random.NextInt(8, 21));
+            var start = new Position(random.NextInt(1, map.Width - 1), random.NextInt(1, map.Height - 1));
+            _world = new World(map, _events);
+
+            // The player sets out with a lit torch, and no darkvision until species exist.
+            var player = _world.AddCreature(start, PlayerSpeedFeet, carriesLitTorch: true);
+            _world.SetViewer(player);
+            PlayerId = player.Id;
+        }
+        else
+        {
+            _world = new World(setup.Map, _events);
+            foreach (var creature in setup.Creatures)
+            {
+                _world.AddCreature(creature.Position, creature.SpeedFeet, creature.DarkvisionFeet, creature.CarriesLitTorch);
+            }
+
+            var player = _world.Creature(new CreatureId(1));
+            _world.SetViewer(player);
+            PlayerId = player.Id;
+        }
     }
 
-    public static Run Create(ulong seed) => new(seed);
+    public static Run Create(ulong seed) => new(seed, null);
+
+    /// <summary>
+    /// Creates a run on a hand-built floor instead of the one its seed would generate. The seed still drives
+    /// every random roll. Throws if the setup has no creatures, or puts one off the floor or on another.
+    /// </summary>
+    public static Run Create(ulong seed, RunSetup setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        Validate(setup);
+        return new(seed, setup);
+    }
 
     /// <summary>Rebuilds a run from its record alone: same seed, same commands, advanced to the same tick.</summary>
     public static Run Replay(RunRecord record)
@@ -46,7 +78,7 @@ public sealed class Run
             throw new ArgumentException("Every recorded command must apply before the record's final tick.", nameof(record));
         }
 
-        var run = Create(record.Seed);
+        var run = record.Setup is null ? Create(record.Seed) : Create(record.Seed, record.Setup);
         foreach (var command in record.Commands)
         {
             run.Submit(command);
@@ -82,7 +114,7 @@ public sealed class Run
     /// The seed, every command applied so far in the order it applied, and the current tick: enough for
     /// <see cref="Replay"/> to reproduce this run exactly (ADR-0003). Commands queued for later ticks are not included.
     /// </summary>
-    public RunRecord Record() => new(_seed, new ValueList<Command>(_inputLog), _tick);
+    public RunRecord Record() => new(_seed, new ValueList<Command>(_inputLog), _tick, _setup);
 
     /// <summary>
     /// Queue a command. Throws, and queues nothing, if its tick has already been processed or it cannot
@@ -112,7 +144,35 @@ public sealed class Run
     }
 
     public RunSnapshot Snapshot() =>
-        new(_seed, _tick, _world.WorldTick, _world.Paused, _world.Map, PlayerId, _world.SnapshotCreatures());
+        new(_seed, _tick, _world.WorldTick, _world.Paused, _world.Map, PlayerId, _world.SnapshotCreatures())
+        {
+            Sight = _world.Sight,
+            Explored = _world.SnapshotExplored(),
+        };
+
+    private static void Validate(RunSetup setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup.Map, nameof(setup));
+        ArgumentNullException.ThrowIfNull(setup.Creatures, nameof(setup));
+        if (setup.Creatures.Count == 0)
+        {
+            throw new ArgumentException("A setup needs at least the player.", nameof(setup));
+        }
+
+        var taken = new HashSet<Position>();
+        foreach (var creature in setup.Creatures)
+        {
+            if (setup.Map[creature.Position] != Tile.Floor || !taken.Add(creature.Position))
+            {
+                throw new ArgumentException($"A creature at {creature.Position} must stand on a free floor tile.", nameof(setup));
+            }
+
+            if (creature.SpeedFeet <= 0 || creature.DarkvisionFeet < 0)
+            {
+                throw new ArgumentException($"The creature at {creature.Position} needs a positive speed and no negative darkvision.", nameof(setup));
+            }
+        }
+    }
 
     private void Step()
     {
