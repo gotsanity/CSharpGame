@@ -1,6 +1,7 @@
 using Game.Content;
 using Game.Core;
 using Game.Tui;
+using Game.Tui.Input;
 using Game.Tui.Launch;
 using Terminal.Gui.App;
 
@@ -22,6 +23,11 @@ if (seed is null)
     return 0;
 }
 
-using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content));
+// The keys come from the player's keybindings file, if there is one; a bad file is reported, not fatal.
+var keys = KeyBindings.DefaultPath is { } path ? KeyBindings.Load(path) : new KeyBindingsResult(KeyBindings.Default, []);
+var chorded = KeyboardDetection.Chorded(app);
+StartupNotice.Show(app, chorded, keys);
+
+using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content), keys.Bindings, chorded);
 app.Run(window);
 return 0;
