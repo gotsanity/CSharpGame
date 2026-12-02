@@ -4,13 +4,29 @@ namespace Game.Core;
 /// The simulation seam. A run is created from a seed, takes tick-stamped commands,
 /// is advanced N ticks at a time by its caller, and reports back through events and snapshots.
 /// </summary>
+/// <remarks>
+/// Ticks are 1/10 s. <see cref="Advance"/> processes ticks in order; processing tick T first applies
+/// every command stamped T, then moves the world on by one tick.
+/// </remarks>
 public sealed class Run
 {
+    public const int TicksPerSecond = 10;
+    public const int TicksPerRound = 6 * TicksPerSecond;
+    private const int FeetPerTile = 5;
     private const int PlayerSpeedFeet = 30;
+
+    // Movement is paid for in foot-ticks so it stays in integers: a creature earns its speed (ft per round)
+    // every tick, and a step costs one tile's feet times the ticks in a round. 30 ft => 300 / 30 = 10 ticks a step.
+    private const int StepCost = FeetPerTile * TicksPerRound;
 
     private readonly ulong _seed;
     private readonly TileMap _map;
-    private readonly Position _playerPosition;
+    private readonly SortedDictionary<long, List<Command>> _pending = [];
+    private readonly List<GameEvent> _events = [];
+    private Position _playerPosition;
+    private Direction? _playerHeading;
+    // A creature at rest has a full step banked, so a fresh move steps at once; it never banks more than one.
+    private int _playerMovementBudget = StepCost;
     private long _tick;
     private long _worldTick;
 
@@ -23,6 +39,23 @@ public sealed class Run
     }
 
     public static Run Create(ulong seed) => new(seed);
+
+    /// <summary>Every event emitted so far, oldest first.</summary>
+    public IReadOnlyList<GameEvent> Events => _events;
+
+    /// <summary>Queue a command. Its tick must not already have been processed.</summary>
+    public void Submit(Command command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentOutOfRangeException.ThrowIfLessThan(command.Tick, _tick, nameof(command));
+
+        if (!_pending.TryGetValue(command.Tick, out var commands))
+        {
+            _pending[command.Tick] = commands = [];
+        }
+
+        commands.Add(command);
+    }
 
     public void Advance(int ticks)
     {
@@ -38,7 +71,41 @@ public sealed class Run
 
     private void Step()
     {
+        ApplyCommandsFor(_tick);
+
+        _playerMovementBudget = Math.Min(StepCost, _playerMovementBudget + PlayerSpeedFeet);
+        if (_playerHeading is { } heading && _playerMovementBudget >= StepCost)
+        {
+            var from = _playerPosition;
+            _playerPosition = from.Step(heading);
+            _playerMovementBudget -= StepCost;
+            _events.Add(new PlayerMoved(_tick, from, _playerPosition));
+        }
+
         _worldTick++;
         _tick++;
+    }
+
+    private void ApplyCommandsFor(long tick)
+    {
+        if (!_pending.Remove(tick, out var commands))
+        {
+            return;
+        }
+
+        foreach (var command in commands)
+        {
+            switch (command)
+            {
+                case MoveCommand move:
+                    _playerHeading = move.Direction;
+                    break;
+                case StopCommand:
+                    _playerHeading = null;
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown command {command.GetType().Name}.", nameof(command));
+            }
+        }
     }
 }
