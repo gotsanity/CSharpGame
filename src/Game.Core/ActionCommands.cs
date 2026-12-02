@@ -56,8 +56,5 @@ public sealed record RestCommand(long Tick, CreatureId Creature, RestKind Kind) 
     }
 }
 
-/// <summary>Take the stairs down, when standing on them.</summary>
-public sealed record TakeStairsCommand(long Tick, CreatureId Creature) : PendingActionCommand(Tick, Creature);
-
 /// <summary>Select the next visible hostile as the target.</summary>
 public sealed record CycleTargetCommand(long Tick, CreatureId Creature) : PendingActionCommand(Tick, Creature);

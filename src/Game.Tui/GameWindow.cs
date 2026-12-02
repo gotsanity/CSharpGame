@@ -32,7 +32,9 @@ internal sealed class GameWindow : Window
     private readonly MapView _map;
     private readonly Label _prose;
     private readonly Label _status;
+    private readonly Label _message;
     private readonly object? _frameTimer;
+    private int _eventCursor;
 
     public GameWindow(IApplication app, Run run, KeyBindings bindings, bool chorded)
     {
@@ -46,9 +48,10 @@ internal sealed class GameWindow : Window
         var snapshot = run.Snapshot();
         _prose = new Label { X = 0, Y = 0, Width = Dim.Fill(), Height = ProseHeight, Text = SightProse.Describe(snapshot) };
         _prose.TextFormatter.WordWrap = true;
-        _map = new MapView(snapshot) { X = 0, Y = Pos.Bottom(_prose), Width = Dim.Fill(), Height = Dim.Fill(1) };
+        _map = new MapView(snapshot) { X = 0, Y = Pos.Bottom(_prose), Width = Dim.Fill(), Height = Dim.Fill(2) };
+        _message = new Label { X = 0, Y = Pos.AnchorEnd(2), Width = Dim.Fill(), Text = "" };
         _status = new Label { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(), Text = StatusText(snapshot) };
-        Add(_prose, _map, _status);
+        Add(_prose, _map, _message, _status);
 
         app.Keyboard.KeyDown += OnKeyDown;
         app.Keyboard.KeyUp += OnKeyUp;
@@ -168,7 +171,22 @@ internal sealed class GameWindow : Window
             }
         }
 
+        ShowLatestMessage();
         return true;
+    }
+
+    private void ShowLatestMessage()
+    {
+        var events = _run.EventsSince(_eventCursor);
+        _eventCursor += events.Count;
+        for (var i = events.Count - 1; i >= 0; i--)
+        {
+            if (MessageText.For(events[i]) is { } text)
+            {
+                _message.Text = $" {text}";
+                return;
+            }
+        }
     }
 
     /// <summary>A flashed message while it lasts, otherwise the key help.</summary>
@@ -180,6 +198,6 @@ internal sealed class GameWindow : Window
         var state = snapshot.Paused ? "PAUSED" : "      ";
         var torchSeconds = (snapshot.Player.TorchTicksLeft + Run.TicksPerSecond - 1) / Run.TicksPerSecond;
         var torch = torchSeconds > 0 ? $"Torch {torchSeconds / 60:00}:{torchSeconds % 60:00}" : "No light   ";
-        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
+        return $" Seed {snapshot.Seed} │ Floor {snapshot.Floor}/{Floors.Count} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
     }
 }
