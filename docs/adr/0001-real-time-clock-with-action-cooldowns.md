@@ -22,6 +22,13 @@ We considered these options:
   - The reaction refreshes every 6 seconds and triggers automatically.
   - Extra Attack spreads its attacks across the action cooldown.
 - **Initiative** is rolled when combat starts and sets how much of the first action cooldown is already done. Surprise means starting with a full cooldown.
+  - *Amendment (2026-12-02):* **what combat, initiative and surprise mean in real time.**
+    - **Combat starts** the first time, with no fight on, that a hostile notices the player or the player attacks a hostile. Every living hostile that perceives the player at that moment joins, and so does the player. A hostile that notices the player during a fight joins it then, rolling its own initiative; nobody else re-rolls.
+    - **Combat ends** when no living hostile on the floor is hunting the player: the last one dies, or the player takes the stairs and leaves them behind. Initiative is forgotten; cooldowns run on. The next fight rolls afresh.
+    - **The roll** is d20 + Dexterity modifier. Each point of the total is 3 ticks (0.3 s) of the first action cooldown already done: 20 or more acts at once, 10 waits 3 s, 0 or less waits the whole 6 s. A creature already in the middle of a cooldown keeps whichever wait is longer.
+    - **Surprise** means being caught unaware: the player when the hostiles that start a fight by noticing it are all out of its sight, or a hostile the player attacks while it cannot perceive the player. A surprised creature waits the full 6 s whatever it rolls, and rolls with Disadvantage (SRD 5.2.1), which only affects the same-tick order. Surprise touches only the action, not the bonus action.
+    - **The opening attack:** the player's attack that starts a fight lands at once, before initiative applies; it is never surprised.
+    - **Same-tick order:** in a fight, every attack taken on a tick (the player's commands and the monsters' choices alike) waits until all have chosen, then resolves in initiative order: higher total, then higher Dexterity modifier, then lower creature id. Each is checked again as it resolves, so one killed earlier in the tick does not strike.
 - **Durations that are long in the SRD** are handled in real time:
   - a short rest outside a safe area is shortened to 60 seconds
   - spells with longer casting times are channelled for their real casting time
