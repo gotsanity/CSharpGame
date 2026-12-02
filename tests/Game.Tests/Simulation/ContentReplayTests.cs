@@ -103,6 +103,49 @@ public class ContentReplayTests
         Assert.Equal("0x9eb486ada6d38c1e", new ContentCatalog([], [weapon], []).Fingerprint.ToString());
     }
 
+    [Fact]
+    public void The_fingerprint_of_a_known_monster_never_changes_between_processes()
+    {
+        // Cross-checked like the weapon literal: an independent FNV-1a over the documented encoding.
+        var goblin = new MonsterDefinition(
+            "goblin-warrior", "Goblin Warrior", 290, CreatureSize.Small, "fey (goblinoid)", 15, 10, new Dice(3, 6, 0),
+            new Speeds(30, 0, 0, 0, 0), new AbilityScores(8, 15, 10, 10, 8, 8), 60, "1/4", 50, 'g',
+            new ValueList<BehaviorScript>([new NamedScript("nimble-escape")]));
+
+        Assert.Equal("0xfa96111e17cc398e", new ContentCatalog([goblin], [], []).Fingerprint.ToString());
+    }
+
+    [Fact]
+    public void The_fingerprint_of_a_known_armor_never_changes_between_processes()
+    {
+        // Cross-checked like the weapon literal: an independent FNV-1a over the documented encoding.
+        var chainMail = new ArmorDefinition("chain-mail", "Chain Mail", 92, ArmorCategory.Heavy, 16, 0, 13, true);
+
+        Assert.Equal("0xc1d56ecec0889c22", new ContentCatalog([], [], [chainMail]).Fingerprint.ToString());
+    }
+
+    [Fact]
+    public void A_run_created_with_both_a_setup_and_content_replays_from_its_record_and_the_same_content()
+    {
+        var setup = new RunSetup(
+            TileMap.Room(12, 8),
+            new ValueList<CreatureSetup>([new CreatureSetup(new Position(2, 2)), new CreatureSetup(new Position(9, 5))]));
+        var live = Run.Create(77, setup, Content);
+        live.Submit(new MoveCommand(1, live.PlayerId, Direction.SouthEast));
+        live.Submit(new StopCommand(30, live.PlayerId));
+        live.Advance(45);
+        var record = live.Record();
+
+        var replay = Run.Replay(record, Load(StarterJson()));
+
+        Assert.Equal(setup, record.Setup);
+        Assert.Equal(Content.Fingerprint, record.ContentFingerprint);
+        Assert.Contains(live.Snapshot().Creatures, c => c.MonsterId is not null);
+        Assert.Equal(live.Snapshot(), replay.Snapshot());
+        Assert.Equal(live.Events, replay.Events);
+        Assert.Throws<ArgumentException>(() => Run.Replay(record));
+    }
+
     private static Run PlayLive(ContentCatalog? content)
     {
         var run = Run.Create(2026, setup: null, content);

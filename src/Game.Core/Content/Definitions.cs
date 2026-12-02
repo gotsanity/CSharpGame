@@ -173,7 +173,7 @@ public sealed record ArmorDefinition(
     bool StealthDisadvantage);
 
 /// <summary>
-/// All loaded content: what a run is created from, alongside its seed (see <see cref="Run.Create(ulong, ContentCatalog)"/>).
+/// All loaded content: what a run is created from, alongside its seed (see <see cref="Run.Create(ulong, RunSetup?, ContentCatalog?)"/>).
 /// Each list is ordered by id (ordinal), never by load order or hashing, so anything picked from it is deterministic (ADR-0003).
 /// </summary>
 public sealed record ContentCatalog
