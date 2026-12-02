@@ -1,8 +1,8 @@
 namespace Game.Core;
 
 /// <summary>
-/// What the player fights with: ability scores, proficiency bonus, hit points and gear. A stand-in until character
-/// creation (#17) builds the player; <see cref="Default"/> is the fixed loadout every run uses until then.
+/// What the player fights with: ability scores, proficiency bonus, hit points and gear. <see cref="Of"/> builds it from
+/// a created character; <see cref="Default"/> is the fixed loadout of a run created without one.
 /// </summary>
 /// <param name="HitPoints">Hit point maximum; the player starts with all of them.</param>
 /// <param name="Weapon">The weapon it attacks with; null for an Unarmed Strike.</param>
@@ -28,18 +28,34 @@ public sealed record PlayerLoadout(
             content.Armor.FirstOrDefault(a => a.Id == "shield"));
     }
 
-    /// <summary>SRD 5.2.1 armor class: the armor's base plus the Dexterity it allows, plus the Shield.</summary>
+    /// <summary>
+    /// What a created character fights with: its final scores, Proficiency Bonus and hit point maximum, the weapon it
+    /// wields (an Unarmed Strike if none), and the armor and Shield it wears. Only weapons the class is proficient
+    /// with are wielded, so the attack always adds the Proficiency Bonus.
+    /// </summary>
+    public static PlayerLoadout Of(Character character, ContentCatalog content)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        ArgumentNullException.ThrowIfNull(content);
+        return new PlayerLoadout(
+            character.Scores,
+            character.ProficiencyBonus,
+            character.HitPointMaximum,
+            content.Weapons.FirstOrDefault(w => w.Id == character.WieldedWeaponId),
+            content.Armor.FirstOrDefault(a => a.Id == character.WornArmorId),
+            character.HoldsShield ? content.Armor.FirstOrDefault(a => a.Category == ArmorCategory.Shield && character.Equipment.Any(i => i.ItemId == a.Id)) : null);
+    }
+
+    /// <summary>
+    /// SRD 5.2.1 armor class: the armor's base plus the Dexterity it allows (all of it in Light armor, up to +2 but any
+    /// penalty in Medium, none in Heavy), plus the Shield; 10 + Dexterity without armor.
+    /// </summary>
     public int ArmorClass
     {
         get
         {
             var dexterity = Modifier(Abilities.Dexterity);
-            var body = Armor switch
-            {
-                null => 10 + dexterity,
-                { MaxDexterityBonus: null } light => light.ArmorClass + dexterity,
-                { MaxDexterityBonus: { } cap } capped => capped.ArmorClass + Math.Min(dexterity, cap),
-            };
+            var body = Armor is { } armor ? armor.ArmorClass + armor.DexterityBonus(dexterity) : 10 + dexterity;
             return body + (Shield?.ArmorClass ?? 0);
         }
     }

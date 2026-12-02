@@ -5,7 +5,11 @@ namespace Game.Core;
 /// standing on it. The first creature is the player. Used for tests and fixed scenarios; a run created from a
 /// setup records it, so <see cref="Run.Replay"/> still reproduces the run.
 /// </summary>
-public sealed record RunSetup(TileMap Map, ValueList<CreatureSetup> Creatures);
+public sealed record RunSetup(TileMap Map, ValueList<CreatureSetup> Creatures)
+{
+    /// <summary>Which of <see cref="Creatures"/> is the player (and plays a run's created character, if it has one).</summary>
+    public const int PlayerIndex = 0;
+}
 
 /// <summary>One creature of a <see cref="RunSetup"/>.</summary>
 /// <param name="Position">The floor tile it starts on.</param>

@@ -1,0 +1,26 @@
+{
+  // Transcribed from SRD 5.2.1 (CC-BY-4.0); see NOTICE.md. Tools p. 93-94, Adventuring Gear p. 94-99 (Arrows from the
+  // Ammunition table, p. 96), and the Wizard's Spellbook from the class description, p. 78. Only the gear that
+  // starting equipment hands out so far; cost, weight and what each item does arrive with the slices that use them.
+  // A Gaming Set comes in kinds (dice, playing cards and so on); which kind is flavor only.
+  "gear": [
+    { "id": "calligraphers-supplies", "name": "Calligrapher's Supplies", "srdPage": 93 },
+    { "id": "gaming-set", "name": "Gaming Set", "srdPage": 94 },
+    { "id": "thieves-tools", "name": "Thieves' Tools", "srdPage": 94 },
+    { "id": "arrows", "name": "Arrows", "srdPage": 96 },
+    { "id": "book", "name": "Book", "srdPage": 96 },
+    { "id": "burglars-pack", "name": "Burglar's Pack", "srdPage": 96 },
+    { "id": "travelers-clothes", "name": "Traveler's Clothes", "srdPage": 97 },
+    { "id": "crowbar", "name": "Crowbar", "srdPage": 97 },
+    { "id": "dungeoneers-pack", "name": "Dungeoneer's Pack", "srdPage": 97 },
+    { "id": "healers-kit", "name": "Healer's Kit", "srdPage": 97 },
+    { "id": "holy-symbol", "name": "Holy Symbol", "srdPage": 97 },
+    { "id": "parchment", "name": "Parchment", "srdPage": 99 },
+    { "id": "pouch", "name": "Pouch", "srdPage": 99 },
+    { "id": "priests-pack", "name": "Priest's Pack", "srdPage": 99 },
+    { "id": "quiver", "name": "Quiver", "srdPage": 99 },
+    { "id": "robe", "name": "Robe", "srdPage": 99 },
+    { "id": "scholars-pack", "name": "Scholar's Pack", "srdPage": 99 },
+    { "id": "spellbook", "name": "Spellbook", "srdPage": 78 }
+  ]
+}

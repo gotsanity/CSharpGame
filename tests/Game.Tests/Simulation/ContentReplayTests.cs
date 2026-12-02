@@ -100,7 +100,7 @@ public class ContentReplayTests
             "dagger", "Dagger", 91, WeaponCategory.Simple, WeaponRange.Melee, new Dice(1, 4, 0), DamageType.Piercing,
             WeaponProperties.Finesse, null, new RangeFeet(20, 60), WeaponMastery.Nick);
 
-        Assert.Equal("0x9eb486ada6d38c1e", new ContentCatalog([], [weapon], []).Fingerprint.ToString());
+        Assert.Equal("0xa126dbcc26d5747e", new ContentCatalog([], [weapon], []).Fingerprint.ToString());
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class ContentReplayTests
                 [new MonsterAttack("Scimitar", AttackKind.Melee, 4, 5, null, new Dice(1, 6, 2), DamageType.Slashing, new Dice(1, 4, 0))]),
         };
 
-        Assert.Equal("0xdbaada8c92659474", new ContentCatalog([goblin], [], []).Fingerprint.ToString());
+        Assert.Equal("0xb50f6ed0277092b4", new ContentCatalog([goblin], [], []).Fingerprint.ToString());
     }
 
     [Fact]
@@ -125,7 +125,40 @@ public class ContentReplayTests
         // Cross-checked like the weapon literal: an independent FNV-1a over the documented encoding.
         var chainMail = new ArmorDefinition("chain-mail", "Chain Mail", 92, ArmorCategory.Heavy, 16, 0, 13, true);
 
-        Assert.Equal("0xc1d56ecec0889c22", new ContentCatalog([], [], [chainMail]).Fingerprint.ToString());
+        Assert.Equal("0x042fc2ce140567c2", new ContentCatalog([], [], [chainMail]).Fingerprint.ToString());
+    }
+
+    [Fact]
+    public void The_fingerprint_of_known_character_content_never_changes_between_processes()
+    {
+        // Cross-checked like the weapon literal: an independent FNV-1a over the documented encoding.
+        var elf = new SpeciesDefinition(
+            "elf", "Elf", 84, new ValueList<CreatureSize>([CreatureSize.Medium]), 30, 60, new ValueList<DamageType>([]), 0, false,
+            new SpeciesChoice(
+                "Elven Lineage",
+                new ValueList<SpeciesOption>([new SpeciesOption("drow", "Drow", DarkvisionFeet: 120), new SpeciesOption("wood-elf", "Wood Elf", SpeedFeet: 35)])),
+            new ValueList<string>(["Trance"]));
+        var magicInitiate = new FeatDefinition(
+            "magic-initiate", "Magic Initiate", 87, FeatCategory.Origin, true, new ValueList<SpellList>([SpellList.Cleric, SpellList.Druid, SpellList.Wizard]));
+
+        Assert.Equal("0xbf696b788b7b7782", new ContentCatalog([], [], [], [], [], [elf], [], [magicInitiate]).Fingerprint.ToString());
+    }
+
+    [Theory]
+    [InlineData("species.json", "\"darkvision\": 120,\n      \"traits\": [\"Adrenaline Rush\"", "\"darkvision\": 60,\n      \"traits\": [\"Adrenaline Rush\"")]
+    [InlineData("classes.json", "\"hitDie\": 10", "\"hitDie\": 12")]
+    [InlineData("backgrounds.json", "\"spellList\": \"wizard\"", "\"spellList\": \"druid\"")]
+    [InlineData("feats.json", "\"name\": \"Alert\"", "\"name\": \"Alert \"")]
+    [InlineData("gear.json", "\"srdPage\": 78", "\"srdPage\": 77")]
+    [InlineData("classes.json", "{ \"id\": \"javelin\", \"quantity\": 8 }", "{ \"id\": \"javelin\", \"quantity\": 7 }")]
+    public void Any_change_to_the_character_content_changes_the_fingerprint(string file, string from, string to)
+    {
+        var sources = StarterJson().Select(s => s with { Json = s.Json.ReplaceLineEndings("\n") }).ToList();
+        Assert.Contains(from, sources.Single(s => s.Name == file).Json);
+
+        var changed = Load(sources.Select(s => s.Name == file ? s with { Json = s.Json.Replace(from, to) } : s));
+
+        Assert.NotEqual(Content.Fingerprint, changed.Fingerprint);
     }
 
     [Fact]

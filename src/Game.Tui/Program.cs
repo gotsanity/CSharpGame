@@ -1,6 +1,7 @@
 using Game.Content;
 using Game.Core;
 using Game.Tui;
+using Game.Tui.Creation;
 using Game.Tui.Input;
 using Game.Tui.Launch;
 using Terminal.Gui.App;
@@ -17,10 +18,22 @@ if (content is null)
 
 using var app = Application.Create().Init();
 
-seed ??= SeedDialog.Ask(app);
-if (seed is null)
+// The seed, then the character: backing out of character creation returns to the seed (or quits, given --seed).
+var seedFromArguments = seed is not null;
+Character? character = null;
+while (character is null)
 {
-    return 0;
+    seed = seedFromArguments ? seed : SeedDialog.Ask(app);
+    if (seed is null)
+    {
+        return 0;
+    }
+
+    character = CharacterCreationDialog.Ask(app, content);
+    if (character is null && seedFromArguments)
+    {
+        return 0;
+    }
 }
 
 // The keys come from the player's keybindings file, if there is one; a bad file is reported, not fatal.
@@ -28,6 +41,6 @@ var keys = KeyBindings.DefaultPath is { } path ? KeyBindings.Load(path) : new Ke
 var chorded = KeyboardDetection.Chorded(app);
 StartupNotice.Show(app, chorded, keys);
 
-using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content), keys.Bindings, chorded);
+using var window = new GameWindow(app, Run.Create(seed!.Value, setup: null, content, character), keys.Bindings, chorded);
 app.Run(window);
 return 0;

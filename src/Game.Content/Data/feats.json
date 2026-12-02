@@ -1,0 +1,13 @@
+{
+  // Transcribed from "Origin Feats" in SRD 5.2.1 (CC-BY-4.0), p. 87; see NOTICE.md. Only what choosing a feat needs
+  // so far; each feat's benefits arrive with the slices that use them (initiative, spells, damage, skills).
+  "feats": [
+    { "id": "alert", "name": "Alert", "srdPage": 87, "category": "origin" },
+    {
+      "id": "magic-initiate", "name": "Magic Initiate", "srdPage": 87, "category": "origin",
+      "repeatable": true, "spellLists": ["cleric", "druid", "wizard"]
+    },
+    { "id": "savage-attacker", "name": "Savage Attacker", "srdPage": 87, "category": "origin" },
+    { "id": "skilled", "name": "Skilled", "srdPage": 87, "category": "origin", "repeatable": true }
+  ]
+}

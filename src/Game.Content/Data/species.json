@@ -1,0 +1,105 @@
+{
+  // Transcribed from "Species Descriptions" in SRD 5.2.1 (CC-BY-4.0), p. 84-86; see NOTICE.md. Every species is
+  // Humanoid. "speed" and "darkvision" are in feet; a choice's option may replace either (the Wood Elf's Speed 35, the
+  // Drow's Darkvision 120) and may give a damage Resistance (Draconic Ancestry, Fiendish Legacy). Traits are listed by
+  // name; cantrips, Breath Weapon and other active traits arrive with the slices that use them.
+  "species": [
+    {
+      "id": "dragonborn", "name": "Dragonborn", "srdPage": 84,
+      "sizes": ["medium"], "speed": 30, "darkvision": 60,
+      "choice": {
+        "name": "Draconic Ancestry",
+        "options": [
+          { "id": "black", "name": "Black", "resistance": "acid" },
+          { "id": "blue", "name": "Blue", "resistance": "lightning" },
+          { "id": "brass", "name": "Brass", "resistance": "fire" },
+          { "id": "bronze", "name": "Bronze", "resistance": "lightning" },
+          { "id": "copper", "name": "Copper", "resistance": "acid" },
+          { "id": "gold", "name": "Gold", "resistance": "fire" },
+          { "id": "green", "name": "Green", "resistance": "poison" },
+          { "id": "red", "name": "Red", "resistance": "fire" },
+          { "id": "silver", "name": "Silver", "resistance": "cold" },
+          { "id": "white", "name": "White", "resistance": "cold" }
+        ]
+      },
+      "traits": ["Draconic Ancestry", "Breath Weapon", "Damage Resistance", "Darkvision", "Draconic Flight"]
+    },
+    {
+      "id": "dwarf", "name": "Dwarf", "srdPage": 84,
+      "sizes": ["medium"], "speed": 30, "darkvision": 120,
+      "resistances": ["poison"],
+      "hitPointBonusPerLevel": 1,
+      "traits": ["Darkvision", "Dwarven Resilience", "Dwarven Toughness", "Stonecunning"]
+    },
+    {
+      "id": "elf", "name": "Elf", "srdPage": 84,
+      "sizes": ["medium"], "speed": 30, "darkvision": 60,
+      "choice": {
+        "name": "Elven Lineage",
+        "options": [
+          { "id": "drow", "name": "Drow", "darkvision": 120 },
+          { "id": "high-elf", "name": "High Elf" },
+          { "id": "wood-elf", "name": "Wood Elf", "speed": 35 }
+        ]
+      },
+      "traits": ["Darkvision", "Elven Lineage", "Fey Ancestry", "Keen Senses", "Trance"]
+    },
+    {
+      "id": "gnome", "name": "Gnome", "srdPage": 85,
+      "sizes": ["small"], "speed": 30, "darkvision": 60,
+      "choice": {
+        "name": "Gnomish Lineage",
+        "options": [
+          { "id": "forest-gnome", "name": "Forest Gnome" },
+          { "id": "rock-gnome", "name": "Rock Gnome" }
+        ]
+      },
+      "traits": ["Darkvision", "Gnomish Cunning", "Gnomish Lineage"]
+    },
+    {
+      "id": "goliath", "name": "Goliath", "srdPage": 85,
+      "sizes": ["medium"], "speed": 35,
+      "choice": {
+        "name": "Giant Ancestry",
+        "options": [
+          { "id": "clouds-jaunt", "name": "Cloud's Jaunt" },
+          { "id": "fires-burn", "name": "Fire's Burn" },
+          { "id": "frosts-chill", "name": "Frost's Chill" },
+          { "id": "hills-tumble", "name": "Hill's Tumble" },
+          { "id": "stones-endurance", "name": "Stone's Endurance" },
+          { "id": "storms-thunder", "name": "Storm's Thunder" }
+        ]
+      },
+      "traits": ["Giant Ancestry", "Large Form", "Powerful Build"]
+    },
+    {
+      "id": "halfling", "name": "Halfling", "srdPage": 86,
+      "sizes": ["small"], "speed": 30,
+      "traits": ["Brave", "Halfling Nimbleness", "Luck", "Naturally Stealthy"]
+    },
+    {
+      "id": "human", "name": "Human", "srdPage": 86,
+      "sizes": ["medium", "small"], "speed": 30,
+      "originFeat": true,
+      "traits": ["Resourceful", "Skillful", "Versatile"]
+    },
+    {
+      "id": "orc", "name": "Orc", "srdPage": 86,
+      "sizes": ["medium"], "speed": 30, "darkvision": 120,
+      "traits": ["Adrenaline Rush", "Darkvision", "Relentless Endurance"]
+    },
+    {
+      "id": "tiefling", "name": "Tiefling", "srdPage": 86,
+      "sizes": ["medium", "small"], "speed": 30, "darkvision": 60,
+      "choice": {
+        "name": "Fiendish Legacy",
+        "options": [
+          { "id": "abyssal", "name": "Abyssal", "resistance": "poison" },
+          { "id": "chthonic", "name": "Chthonic", "resistance": "necrotic" },
+          { "id": "infernal", "name": "Infernal", "resistance": "fire" }
+        ]
+      },
+      "traits": ["Darkvision", "Fiendish Legacy", "Otherworldly Presence"]
+    }
+  ]
+}

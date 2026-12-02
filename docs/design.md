@@ -18,7 +18,7 @@ The game is a single-player, real-time roguelike that tells its story in text. T
 - **Determinism** (ADR-0003):
   - Each run uses one seeded random-number generator, and all randomness comes from it.
   - Every input is logged with the tick it happened on.
-  - The same seed and the same input log, with content whose fingerprint matches the one the run recorded, always replay the same game (ADR-0003).
+  - The same seed, the same input log and the same created character, with content whose fingerprint matches the one the run recorded, always replay the same game (ADR-0003).
 - **Players:** single-player only. Because the simulation and the front end are separate, a different front end, or multiplayer, stays possible later.
 
 ## 2. Time and the action economy (ADR-0001)
