@@ -1,7 +1,7 @@
 namespace Game.Core;
 
 /// <summary>
-/// The simulation seam. A run is created from a seed, takes tick-stamped commands,
+/// The simulation seam. A run is created from a seed and the loaded content, takes tick-stamped commands,
 /// is advanced N ticks at a time by its caller, and reports back through events and snapshots.
 /// </summary>
 /// <remarks>
@@ -16,6 +16,12 @@ public sealed class Run
     public const int TicksPerRound = 6 * TicksPerSecond;
     private const int PlayerSpeedFeet = 30;
 
+    /// <summary>
+    /// How far, in tiles (king's-move distance), a content monster starts from the player when the floor has room;
+    /// on a floor too small for that, it starts on any free floor tile.
+    /// </summary>
+    public const int MonsterStartDistanceTiles = 4;
+
     private readonly ulong _seed;
     private readonly RunSetup? _setup;
     private readonly World _world;
@@ -25,7 +31,7 @@ public sealed class Run
     private readonly IReadOnlyList<GameEvent> _eventsView;
     private long _tick;
 
-    private Run(ulong seed, RunSetup? setup)
+    private Run(ulong seed, RunSetup? setup, ContentCatalog content)
     {
         _seed = seed;
         _setup = setup;
@@ -54,19 +60,37 @@ public sealed class Run
             _world.SetViewer(player);
             PlayerId = player.Id;
         }
+
+        PlaceMonster(random, content);
     }
 
-    public static Run Create(ulong seed) => new(seed, null);
+    /// <summary>A run from its seed alone: the floor its seed generates, no content, the player alone.</summary>
+    public static Run Create(ulong seed) => Create(seed, setup: null, content: null);
 
     /// <summary>
-    /// Creates a run on a hand-built floor instead of the one its seed would generate. The seed still drives
-    /// every random roll. Throws if the setup has no creatures, or puts one off the floor or on another.
+    /// Creates a run on a hand-built floor instead of the one its seed would generate, with no content. The seed
+    /// still drives every random roll. Throws if the setup has no creatures, or puts one off the floor or on another.
     /// </summary>
     public static Run Create(ulong seed, RunSetup setup)
     {
         ArgumentNullException.ThrowIfNull(setup);
-        Validate(setup);
-        return new(seed, setup);
+        return Create(seed, setup, content: null);
+    }
+
+    /// <summary>
+    /// Creates a run from a seed, an optional hand-built floor (null for the floor the seed generates) and the
+    /// loaded content (null for none). The same arguments always give the same run. With content, the seed picks
+    /// one monster from it and puts it on a free floor tile, at least <see cref="MonsterStartDistanceTiles"/> from
+    /// the player where the floor allows.
+    /// </summary>
+    public static Run Create(ulong seed, RunSetup? setup, ContentCatalog? content)
+    {
+        if (setup is not null)
+        {
+            Validate(setup);
+        }
+
+        return new(seed, setup, content ?? ContentCatalog.Empty);
     }
 
     /// <summary>Rebuilds a run from its record alone: same seed, same commands, advanced to the same tick.</summary>
@@ -172,6 +196,52 @@ public sealed class Run
                 throw new ArgumentException($"The creature at {creature.Position} needs a positive speed and no negative darkvision.", nameof(setup));
             }
         }
+    }
+
+    /// <summary>
+    /// Puts one monster, chosen from the content by the seed, on a free floor tile; it only stands there for now.
+    /// Its draws come after everything else at creation, so content never changes the floor or the start.
+    /// </summary>
+    private void PlaceMonster(GameRandom random, ContentCatalog content)
+    {
+        if (content.Monsters.Count == 0)
+        {
+            return;
+        }
+
+        var monster = content.Monsters[random.NextInt(0, content.Monsters.Count)];
+
+        // Free floor tiles in row-major order (a stable order, ADR-0003); far ones if there are any.
+        var map = _world.Map;
+        var start = _world.Creature(PlayerId).Position;
+        var free = new List<Position>();
+        var far = new List<Position>();
+        for (var y = 0; y < map.Height; y++)
+        {
+            for (var x = 0; x < map.Width; x++)
+            {
+                var tile = new Position(x, y);
+                if (map[tile] != Tile.Floor || _world.IsOccupied(tile))
+                {
+                    continue;
+                }
+
+                free.Add(tile);
+                if (Math.Max(Math.Abs(tile.X - start.X), Math.Abs(tile.Y - start.Y)) >= MonsterStartDistanceTiles)
+                {
+                    far.Add(tile);
+                }
+            }
+        }
+
+        var candidates = far.Count > 0 ? far : free;
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        var position = candidates[random.NextInt(0, candidates.Count)];
+        _world.AddCreature(position, monster.Speed.Walk, monster.DarkvisionFeet, carriesLitTorch: false, monster);
     }
 
     private void Step()

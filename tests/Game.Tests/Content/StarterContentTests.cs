@@ -40,6 +40,7 @@ public class StarterContentTests
             ("Goblin Warrior", 290, CreatureSize.Small, 15, 10, new Dice(3, 6, 0), 30, new AbilityScores(8, 15, 10, 10, 8, 8), "1/4", 50),
             (goblin.Name, goblin.SrdPage, goblin.Size, goblin.ArmorClass, goblin.HitPoints, goblin.HitDice, goblin.Speed.Walk, goblin.Abilities, goblin.ChallengeRating, goblin.ExperiencePoints));
         Assert.Equal(["nimble-escape"], goblin.Behaviors.Select(b => b.Name));
+        Assert.All(content.Monsters, m => Assert.Equal(60, m.DarkvisionFeet));
 
         var longsword = content.Weapons.Single(w => w.Id == "longsword");
         Assert.Equal(

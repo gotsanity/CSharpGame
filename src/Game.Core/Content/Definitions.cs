@@ -35,6 +35,7 @@ public sealed record Speeds(int Walk, int Climb, int Fly, int Swim, int Burrow);
 /// <param name="SrdPage">The SRD 5.2.1 page the stat block starts on.</param>
 /// <param name="Type">Creature type, e.g. "fey", "undead".</param>
 /// <param name="HitPoints">The stat block's fixed hit points (the average of <paramref name="HitDice"/>).</param>
+/// <param name="DarkvisionFeet">How far its darkvision reaches, in feet; 0 for none.</param>
 /// <param name="ChallengeRating">As written in the SRD: "0", "1/8", "1/4", "1/2", "1" … "30".</param>
 /// <param name="Glyph">The map glyph.</param>
 /// <param name="Behaviors">Behavior scripts the monster uses, resolved at load.</param>
@@ -49,6 +50,7 @@ public sealed record MonsterDefinition(
     Dice HitDice,
     Speeds Speed,
     AbilityScores Abilities,
+    int DarkvisionFeet,
     string ChallengeRating,
     int ExperiencePoints,
     char Glyph,

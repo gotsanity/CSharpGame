@@ -221,6 +221,7 @@ public static class ContentLoader
 
             var speed = ReadSpeeds(entry);
             var abilities = ReadAbilities(entry);
+            var darkvision = ReadDarkvision(entry);
             var challenge = entry.RequiredString("challengeRating");
             if (challenge.Length > 0 && !ChallengeRatings.Contains(challenge, StringComparer.Ordinal))
             {
@@ -242,6 +243,7 @@ public static class ContentLoader
                 hitDice,
                 speed,
                 abilities,
+                darkvision,
                 challenge,
                 experience,
                 glyph,
@@ -283,6 +285,19 @@ public static class ContentLoader
             return result;
         }
 
+        /// <summary>Senses are optional; a monster without them has none.</summary>
+        private static int ReadDarkvision(EntryReader entry)
+        {
+            if (entry.OptionalObject("senses") is not { } senses)
+            {
+                return 0;
+            }
+
+            var darkvision = senses.OptionalInt("darkvision", 0, MaxSpeedFeet) ?? 0;
+            senses.RejectUnknownFields();
+            return darkvision;
+        }
+
         private static char ReadGlyph(EntryReader entry)
         {
             var glyph = entry.RequiredString("glyph");
@@ -291,10 +306,10 @@ public static class ContentLoader
                 return '?';
             }
 
-            // One printable ASCII character that the map does not already use for walls, floor or the player.
-            if (glyph.Length != 1 || glyph[0] is < '!' or > '~' or '#' or '.' or '@')
+            // One printable ASCII character that the map does not already use: walls, floor, the player, stairs.
+            if (glyph.Length != 1 || glyph[0] is < '!' or > '~' or '#' or '.' or '@' or '>')
             {
-                entry.Error("glyph", $"must be a single printable ASCII character other than #, . and @, not \"{glyph}\"");
+                entry.Error("glyph", $"must be a single printable ASCII character other than #, ., @ and >, not \"{glyph}\"");
                 return '?';
             }
 

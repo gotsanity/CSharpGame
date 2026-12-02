@@ -19,6 +19,7 @@ public class ContentLoadingTests
               "hitDice": "3d6",
               "speed": { "walk": 30 },
               "abilities": { "str": 8, "dex": 15, "con": 10, "int": 10, "wis": 8, "cha": 8 },
+              "senses": { "darkvision": 60 },
               "challengeRating": "1/4",
               "experiencePoints": 50,
               "glyph": "g"
@@ -44,6 +45,7 @@ public class ContentLoadingTests
         Assert.Equal(new Dice(3, 6, 0), goblin.HitDice);
         Assert.Equal(30, goblin.Speed.Walk);
         Assert.Equal(new AbilityScores(8, 15, 10, 10, 8, 8), goblin.Abilities);
+        Assert.Equal(60, goblin.DarkvisionFeet);
         Assert.Equal("1/4", goblin.ChallengeRating);
         Assert.Equal(50, goblin.ExperiencePoints);
         Assert.Equal('g', goblin.Glyph);
@@ -171,7 +173,9 @@ public class ContentLoadingTests
     [InlineData("\"challengeRating\": \"1/4\"", "\"challengeRating\": \"1/3\"", "'challengeRating' must be 0, 1/8, 1/4, 1/2 or a whole number from 1 to 30, not \"1/3\"")]
     [InlineData("\"hitPoints\": 10", "\"hitPoints\": 11", "'hitPoints' must be the average of its hit dice 3d6 (10), not 11")]
     [InlineData("\"size\": \"small\"", "\"size\": \"smallish\"", "'size' must be one of tiny, small, medium, large, huge, gargantuan, not \"smallish\"")]
-    [InlineData("\"glyph\": \"g\"", "\"glyph\": \"@\"", "'glyph' must be a single printable ASCII character other than #, . and @, not \"@\"")]
+    [InlineData("\"glyph\": \"g\"", "\"glyph\": \"@\"", "'glyph' must be a single printable ASCII character other than #, ., @ and >, not \"@\"")]
+    [InlineData("\"glyph\": \"g\"", "\"glyph\": \">\"", "'glyph' must be a single printable ASCII character other than #, ., @ and >, not \">\"")]
+    [InlineData("\"glyph\": \"g\"", "\"glyph\": \"#\"", "'glyph' must be a single printable ASCII character other than #, ., @ and >, not \"#\"")]
     [InlineData("\"hitDice\": \"3d6\"", "\"hitDice\": \"three d six\"", "'hitDice' must be a dice expression such as \"1d8\" or \"3d6 - 3\", not \"three d six\"")]
     public void An_out_of_range_or_invalid_value_is_an_error_naming_the_entry_field_and_problem(string field, string bad, string message)
     {

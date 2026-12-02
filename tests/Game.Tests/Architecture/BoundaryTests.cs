@@ -21,6 +21,15 @@ public class BoundaryTests
     }
 
     [Fact]
+    public void The_simulation_takes_content_as_its_own_model_and_never_references_the_loader()
+    {
+        var references = typeof(Run).Assembly.GetReferencedAssemblies().Select(a => a.Name).ToList();
+
+        Assert.DoesNotContain("Game.Content", references);
+        Assert.DoesNotContain("System.Text.Json", references);
+    }
+
+    [Fact]
     public void The_front_end_exposes_no_Terminal_Gui_types_in_its_public_surface()
     {
         const BindingFlags visible = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;

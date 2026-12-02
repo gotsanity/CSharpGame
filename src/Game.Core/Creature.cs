@@ -3,9 +3,11 @@ namespace Game.Core;
 /// <summary>A creature in the world: where it stands, where it is heading, and how far it is toward its next step.</summary>
 internal sealed class Creature
 {
-    public Creature(CreatureId id, Position position, int speedFeet, int darkvisionFeet = 0, bool carriesLitTorch = false)
+    public Creature(
+        CreatureId id, Position position, int speedFeet, int darkvisionFeet = 0, bool carriesLitTorch = false, MonsterDefinition? monster = null)
     {
         Id = id;
+        Monster = monster;
         Position = position;
         SpeedFeet = speedFeet;
         DarkvisionFeet = darkvisionFeet;
@@ -13,6 +15,9 @@ internal sealed class Creature
     }
 
     public CreatureId Id { get; }
+
+    /// <summary>The content this creature was made from; null for the player and other setup creatures.</summary>
+    public MonsterDefinition? Monster { get; }
 
     public Position Position { get; private set; }
 
@@ -86,5 +91,10 @@ internal sealed class Creature
         return true;
     }
 
-    public CreatureSnapshot Snapshot() => new(Id, Position, SpeedFeet, Heading, MovementBudget, DarkvisionFeet, TorchTicksLeft);
+    public CreatureSnapshot Snapshot() => new(Id, Position, SpeedFeet, Heading, MovementBudget, DarkvisionFeet, TorchTicksLeft)
+    {
+        MonsterId = Monster?.Id,
+        Name = Monster?.Name,
+        Glyph = Monster?.Glyph,
+    };
 }

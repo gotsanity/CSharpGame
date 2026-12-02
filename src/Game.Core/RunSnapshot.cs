@@ -51,4 +51,13 @@ public sealed record CreatureSnapshot(
     /// Diagonal steps cost the same 5 ft.
     /// </summary>
     public const int StepCost = 5 * Run.TicksPerRound;
+
+    /// <summary>The content id of the monster this creature was made from; null for the player and other setup creatures.</summary>
+    public string? MonsterId { get; init; }
+
+    /// <summary>The monster's display name, from its content; null when <see cref="MonsterId"/> is.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The monster's map glyph, from its content; null when <see cref="MonsterId"/> is.</summary>
+    public char? Glyph { get; init; }
 }
