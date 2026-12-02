@@ -25,6 +25,7 @@ public sealed class Run
     private readonly TileMap _map;
     private readonly SortedDictionary<long, List<Command>> _pending = [];
     private readonly List<GameEvent> _events = [];
+    private readonly List<Command> _inputLog = [];
     private Position _playerPosition;
     private Direction? _playerHeading;
     // A creature at rest has a full step banked, so a fresh move steps at once; it never banks more than one.
@@ -45,6 +46,12 @@ public sealed class Run
 
     /// <summary>Every event emitted so far, oldest first.</summary>
     public IReadOnlyList<GameEvent> Events => _events;
+
+    /// <summary>
+    /// Every command applied so far, in the order it applied. Submitting this log to a new run with the
+    /// same seed replays this one exactly (ADR-0003).
+    /// </summary>
+    public IReadOnlyList<Command> InputLog => _inputLog;
 
     /// <summary>Queue a command. Its tick must not already have been processed.</summary>
     public void Submit(Command command)
@@ -117,6 +124,7 @@ public sealed class Run
 
         foreach (var command in commands)
         {
+            _inputLog.Add(command);
             switch (command)
             {
                 case MoveCommand move:
