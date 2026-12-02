@@ -70,6 +70,33 @@ public static class AbilityScoreRules
         return Abilities.Select(scores.Of).OrderDescending().SequenceEqual(StandardArray);
     }
 
+    /// <summary>
+    /// Why six base scores break the rules of the method that generated them, or null if they keep to them: the
+    /// standard array assigns its six values once each; point buy keeps every score from 8 to 15 within 27 points.
+    /// </summary>
+    public static string? Problem(AbilityScoreMethod method, AbilityScores scores)
+    {
+        ArgumentNullException.ThrowIfNull(scores);
+        switch (method)
+        {
+            case AbilityScoreMethod.StandardArray when !IsStandardArray(scores):
+                return $"The standard array assigns 15, 14, 13, 12, 10 and 8, one to each ability, not {Describe(scores)}.";
+            case AbilityScoreMethod.PointBuy when PointCost(scores) is null:
+                return $"Point buy allows scores from 8 to 15 only, not {Describe(scores)}.";
+            case AbilityScoreMethod.PointBuy when PointCost(scores) > PointBuyBudget:
+                return $"Point buy has {PointBuyBudget} points to spend, but {Describe(scores)} costs {PointCost(scores)}.";
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The six scores, Strength to Charisma, e.g. "15, 14, 13, 12, 10, 8".</summary>
+    public static string Describe(AbilityScores scores)
+    {
+        ArgumentNullException.ThrowIfNull(scores);
+        return string.Join(", ", Abilities.Select(a => scores.Of(a).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
     /// <summary>The ability modifier for a score (the Ability Scores and Modifiers table): 10-11 is +0, each 2 more +1.</summary>
     public static int Modifier(int score) => (score / 2) - 5;
 

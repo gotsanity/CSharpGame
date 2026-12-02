@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Game.Core;
 
 /// <summary>Either a created character or every reason the choices break the rules; never both.</summary>
@@ -101,23 +99,9 @@ public static class CharacterCreation
 
     private static void CheckBaseScores(CharacterChoices choices, List<string> errors)
     {
-        var scores = choices.BaseScores;
-        switch (choices.Method)
+        if (AbilityScoreRules.Problem(choices.Method, choices.BaseScores) is { } problem)
         {
-            case AbilityScoreMethod.StandardArray when !AbilityScoreRules.IsStandardArray(scores):
-                errors.Add($"The standard array assigns 15, 14, 13, 12, 10 and 8, one to each ability, not {Describe(scores)}.");
-                break;
-            case AbilityScoreMethod.PointBuy:
-                if (AbilityScoreRules.PointCost(scores) is not { } cost)
-                {
-                    errors.Add($"Point buy allows scores from 8 to 15 only, not {Describe(scores)}.");
-                }
-                else if (cost > AbilityScoreRules.PointBuyBudget)
-                {
-                    errors.Add($"Point buy has {AbilityScoreRules.PointBuyBudget} points to spend, but {Describe(scores)} costs {cost}.");
-                }
-
-                break;
+            errors.Add(problem);
         }
     }
 
@@ -281,7 +265,4 @@ public static class CharacterCreation
         var shield = trained.FirstOrDefault(a => a.Category == ArmorCategory.Shield);
         return (armor, shield);
     }
-
-    private static string Describe(AbilityScores scores) =>
-        string.Join(", ", AbilityScoreRules.Abilities.Select(a => scores.Of(a).ToString(CultureInfo.InvariantCulture)));
 }
