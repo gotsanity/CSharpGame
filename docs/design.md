@@ -64,7 +64,11 @@ Which mode the game uses depends on whether the terminal reports key releases. T
   - Movement is driven by repeated key presses.
 
 ### Other keys
-All bindings can be changed in `keybindings.json`.
+All bindings can be changed in `keybindings.json`, in the user config folder (`%APPDATA%\CSharpGame` on Windows, `~/.config/CSharpGame` elsewhere).
+- The file is a JSON object from action names to keys, and lists only the actions it changes, for example `{ "inventory": "B", "cycleTarget": "Space" }`.
+- The actions are `moveNorth`, `moveNorthEast`, `moveEast`, `moveSouthEast`, `moveSouth`, `moveSouthWest`, `moveWest`, `moveNorthWest`, `pause`, `inventory`, `cast`, `pickUp`, `openClose`, `hide`, `search`, `rest`, `stairs` and `cycleTarget`.
+- A key is a single character, `Space` or `Tab`. Each key can do only one thing.
+- A file with any error is not used at all: the startup notice lists every problem and the default keys apply.
 
 | Key | Action |
 |---|---|
