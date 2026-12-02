@@ -191,7 +191,7 @@ The generator is chosen **per floor** by a weighted random choice from the run s
 3. **Cellular-automata caves:**
    - About 45% initial fill, then 5 smoothing passes.
    - Flood-fill, keep the largest open region, and tunnel to any other region worth keeping.
-   - The room graph must match the tiles, so the caves grow in a jittered grid of zones, with a two-tile seam of rock between neighbouring zones. Each zone keeps its largest open region as a **chamber**, and the chambers are the rooms. Every edge is a narrow tunnel between chambers in touching zones, dug under the same rules as corridors, so each tunnel joins exactly two chambers.
+   - The room graph must match the tiles, so the caves grow in a jittered grid of zones, with a two-tile seam of rock between neighbouring zones. Each zone keeps its largest open region as a **chamber**, and the chambers are the rooms. Every edge is a narrow tunnel between chambers in touching zones, dug under the same rules as corridors, so each tunnel joins exactly two chambers. Tunnels take the cheapest way over a random dig cost per rock tile (1 to 9), so they wander.
    - The tunnels join the chambers in a spanning tree, and then get loops like the tree generators. Three dead-end chambers are kept free of loops, so there is always a dead end besides the start and the stairs.
    - A chamber's bounds are its largest rectangle of clear floor. Rubble (difficult terrain) is strewn over the rest of the chamber floor, never in tunnels.
 
