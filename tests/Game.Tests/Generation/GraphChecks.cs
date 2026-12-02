@@ -45,12 +45,89 @@ internal static class GraphChecks
         return distances;
     }
 
+    /// <summary>Why the floor's corridors do not match its room graph, or null if they match exactly.</summary>
+    public static string? PhysicalMismatch(FloorMap floor)
+    {
+        // Each room's floor has the shape its generator gives it, so an opening the graph does not declare cannot
+        // pass for part of the room.
+        foreach (var room in floor.Rooms.Rooms)
+        {
+            if (ShapeMismatch(floor, room) is { } shape)
+            {
+                return shape;
+            }
+        }
+
+        // Each room's floor is its own: a room that ran into another without passing a doorway would share tiles.
+        var claimed = new Dictionary<Position, int>();
+        foreach (var room in floor.Rooms.Rooms)
+        {
+            foreach (var tile in RoomFloor(floor, room))
+            {
+                if (!claimed.TryAdd(tile, room.Id))
+                {
+                    return $"rooms {claimed[tile]} and {room.Id} share floor at {tile}";
+                }
+            }
+        }
+
+        var networks = CorridorNetworks(floor);
+        if (networks.FirstOrDefault(rooms => rooms.Count != 2) is { } odd)
+        {
+            return $"a corridor network touches rooms [{string.Join(", ", odd)}]";
+        }
+
+        var physical = networks.Select(rooms => (rooms.Min, rooms.Max)).Order().ToList();
+        var graph = floor.Rooms.Edges.Select(edge => (edge.A, edge.B)).Order().ToList();
+        if (!physical.SequenceEqual(graph))
+        {
+            return $"corridors join {string.Join(" ", physical)} but the graph has {string.Join(" ", graph)}";
+        }
+
+        foreach (var room in floor.Rooms.Rooms)
+        {
+            var degree = floor.Rooms.Edges.Count(edge => edge.A == room.Id || edge.B == room.Id);
+            var openings = Openings(floor, room).Count;
+            if (openings != degree)
+            {
+                return $"room {room.Id} has {openings} openings but {degree} corridors";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Why a room's floor is not the shape its generator gives it, or null if it is. A BSP or MST room's floor is
+    /// exactly its bounds. A cave chamber's floor is irregular but stays inside its zone, one tile in from each
+    /// side: flooding it only that far must find the same floor as flooding it freely, or it leaks into the seams.
+    /// </summary>
+    public static string? ShapeMismatch(FloorMap floor, Room room)
+    {
+        var found = RoomFloor(floor, room);
+        if (floor.Generator == GeneratorType.Cave)
+        {
+            var interior = new TileRect(room.Area.X + 1, room.Area.Y + 1, room.Area.Width - 2, room.Area.Height - 2);
+            var confined = RoomFloor(floor, room, within: interior);
+            return confined.SetEquals(found)
+                ? null
+                : $"chamber {room.Id} leaks out of its zone at {found.Except(confined).First()}";
+        }
+
+        var bounds = (
+            from y in Enumerable.Range(room.Bounds.Y, room.Bounds.Height)
+            from x in Enumerable.Range(room.Bounds.X, room.Bounds.Width)
+            select new Position(x, y)).ToHashSet();
+        return bounds.SetEquals(found) ? null : $"room {room.Id} has floor beyond its bounds at {found.Except(bounds).First()}";
+    }
+
     /// <summary>
     /// A room's floor as the tiles show it: every walkable tile reached by 8-way flood fill (the way creatures move)
-    /// from its bounds without passing through a doorway of the room graph. For a BSP room that is its bounds; for
-    /// a cave chamber, the whole irregular chamber.
+    /// from its bounds without passing through a doorway of the room graph, and staying inside
+    /// <paramref name="within"/> if given. For a BSP or MST room that should be its bounds; for a cave chamber, the
+    /// whole irregular chamber.
     /// </summary>
-    public static HashSet<Position> RoomFloor(FloorMap floor, Room room)
+    public static HashSet<Position> RoomFloor(FloorMap floor, Room room, TileRect? within = null)
     {
         var doorways = floor.Rooms.Edges.SelectMany(edge => new[] { edge.DoorA, edge.DoorB }).ToHashSet();
         var seen = new HashSet<Position>();
@@ -70,7 +147,10 @@ internal static class GraphChecks
             foreach (var direction in Enum.GetValues<Direction>())
             {
                 var next = position.Step(direction);
-                if (floor.Tiles[next].IsWalkable() && !doorways.Contains(next) && seen.Add(next))
+                if (floor.Tiles[next].IsWalkable()
+                    && !doorways.Contains(next)
+                    && (within is not { } area || area.Contains(next))
+                    && seen.Add(next))
                 {
                     frontier.Enqueue(next);
                 }
