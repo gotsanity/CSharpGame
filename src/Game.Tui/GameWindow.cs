@@ -68,13 +68,13 @@ internal sealed class GameWindow : Window
             return;
         }
 
-        var commands = _input.Translate(input, _run.Snapshot().Tick);
-        foreach (var command in commands)
+        var translation = _input.Translate(input, _run.Snapshot().Tick);
+        foreach (var command in translation.Commands)
         {
             _run.Submit(command);
         }
 
-        key.Handled = commands.Count > 0;
+        key.Handled = !translation.IsEmpty;
     }
 
     private bool OnFrame()

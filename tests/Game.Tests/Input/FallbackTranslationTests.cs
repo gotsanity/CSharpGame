@@ -20,8 +20,8 @@ public class FallbackTranslationTests
     [InlineData('C', Direction.SouthEast)]
     public void Movement_keys_map_to_the_eight_directions(char key, Direction expected)
     {
-        Assert.Equal([new MoveCommand(12, Player, expected)], Fallback().Translate(KeyInput.Down(key), tick: 12));
-        Assert.Equal([new MoveCommand(12, Player, expected)], Fallback().Translate(KeyInput.Down(char.ToLowerInvariant(key)), tick: 12));
+        Assert.Equal([new MoveCommand(12, Player, expected)], Fallback().Translate(KeyInput.Down(key), tick: 12).Commands);
+        Assert.Equal([new MoveCommand(12, Player, expected)], Fallback().Translate(KeyInput.Down(char.ToLowerInvariant(key)), tick: 12).Commands);
     }
 
     [Fact]
@@ -29,13 +29,13 @@ public class FallbackTranslationTests
     {
         Assert.Equal("W/A/S/D move · Q/E/Z/C diagonals · Space pause", FallbackKeys.HelpText);
         Assert.All(FallbackKeys.Moves, binding =>
-            Assert.Equal([new MoveCommand(0, Player, binding.Direction)], Fallback().Translate(KeyInput.Down(binding.Key), tick: 0)));
+            Assert.Equal([new MoveCommand(0, Player, binding.Direction)], Fallback().Translate(KeyInput.Down(binding.Key), tick: 0).Commands));
     }
 
     [Fact]
     public void Space_toggles_pause()
     {
-        Assert.Equal([new TogglePauseCommand(7)], Fallback().Translate(KeyInput.Down(' '), tick: 7));
+        Assert.Equal([new TogglePauseCommand(7)], Fallback().Translate(KeyInput.Down(' '), tick: 7).Commands);
     }
 
     [Fact]
@@ -43,9 +43,9 @@ public class FallbackTranslationTests
     {
         var translator = Fallback();
 
-        Assert.Empty(translator.Translate(KeyInput.Down('X'), tick: 0));
-        Assert.Empty(translator.Translate(KeyInput.Up('W'), tick: 0));
-        Assert.Empty(translator.Translate(KeyInput.Up(' '), tick: 0));
+        Assert.Empty(translator.Translate(KeyInput.Down('X'), tick: 0).Commands);
+        Assert.Empty(translator.Translate(KeyInput.Up('W'), tick: 0).Commands);
+        Assert.Empty(translator.Translate(KeyInput.Up(' '), tick: 0).Commands);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class FallbackTranslationTests
         foreach (var tick in new long[] { 0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 })
         {
             commands.AddRange(translator.Update(tick));
-            commands.AddRange(translator.Translate(KeyInput.Down('W'), tick));
+            commands.AddRange(translator.Translate(KeyInput.Down('W'), tick).Commands);
         }
 
         Assert.DoesNotContain(commands, c => c is StopCommand);
@@ -84,10 +84,10 @@ public class FallbackTranslationTests
 
         foreach (var tick in new long[] { 0, 5, 6, 7, 8, 9, 10 })
         {
-            commands.AddRange(translator.Translate(KeyInput.Down(' '), tick));
+            commands.AddRange(translator.Translate(KeyInput.Down(' '), tick).Commands);
         }
 
         Assert.Equal([new TogglePauseCommand(0)], commands);
-        Assert.Equal([new TogglePauseCommand(30)], translator.Translate(KeyInput.Down(' '), tick: 30));
+        Assert.Equal([new TogglePauseCommand(30)], translator.Translate(KeyInput.Down(' '), tick: 30).Commands);
     }
 }

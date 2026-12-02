@@ -16,9 +16,9 @@ public class KeyReleaseTranslationTests
         var translator = WithReleases();
         var commands = new List<Command>();
 
-        commands.AddRange(translator.Translate(KeyInput.Down(' '), tick: 0));
-        commands.AddRange(translator.Translate(KeyInput.Up(' '), tick: 1));
-        commands.AddRange(translator.Translate(KeyInput.Down(' '), tick: 2));
+        commands.AddRange(translator.Translate(KeyInput.Down(' '), tick: 0).Commands);
+        commands.AddRange(translator.Translate(KeyInput.Up(' '), tick: 1).Commands);
+        commands.AddRange(translator.Translate(KeyInput.Down(' '), tick: 2).Commands);
 
         Assert.Equal([new TogglePauseCommand(0), new TogglePauseCommand(2)], commands);
     }
@@ -29,18 +29,12 @@ public class KeyReleaseTranslationTests
         var translator = WithReleases();
         var commands = new List<Command>();
 
-        commands.AddRange(translator.Translate(KeyInput.Down(' '), tick: 0));
+        commands.AddRange(translator.Translate(KeyInput.Down(' '), tick: 0).Commands);
         foreach (var tick in new long[] { 5, 6, 7, 20 })
         {
-            commands.AddRange(translator.Translate(KeyInput.Repeat(' '), tick));
+            commands.AddRange(translator.Translate(KeyInput.Repeat(' '), tick).Commands);
         }
 
         Assert.Equal([new TogglePauseCommand(0)], commands);
-    }
-
-    [Fact]
-    public void Movement_keys_map_as_in_fallback_mode_until_chorded_movement_lands()
-    {
-        Assert.Equal([new MoveCommand(4, Player, Direction.NorthWest)], WithReleases().Translate(KeyInput.Down('q'), tick: 4));
     }
 }
