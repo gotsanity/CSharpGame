@@ -35,6 +35,12 @@ internal sealed class EntryReader
     /// <summary>How the entry is named in errors, e.g. "monster 'goblin-warrior'" or "monsters[2]".</summary>
     public string Entry { get; }
 
+    /// <summary>The source (file) the entry is in.</summary>
+    public string Source => _source;
+
+    /// <summary>A field's full path within the entry, as errors name it, e.g. "startingEquipment[0].items[1].id".</summary>
+    public string PathOf(string field) => _path + field;
+
     /// <summary>Whether any field read through this reader (or a nested one) was bad.</summary>
     public bool Failed => ErrorCount > 0;
 
@@ -129,6 +135,97 @@ internal sealed class EntryReader
         }
 
         return items;
+    }
+
+    public string? OptionalString(string field)
+    {
+        if (Optional(field, JsonValueKind.String, "a string") is not { } value)
+        {
+            return null;
+        }
+
+        var text = value.GetString()!;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            Error(field, "must not be empty");
+        }
+
+        return text;
+    }
+
+    public T? OptionalEnum<T>(string field)
+        where T : struct, Enum =>
+        OptionalString(field) is { Length: > 0 } text ? ParseEnum<T>(field, text) : null;
+
+    /// <summary>
+    /// The values of an enum-list field, in order. A required list must be present (it may still be empty unless
+    /// <paramref name="minCount"/> says otherwise); a repeated value is an error.
+    /// </summary>
+    public List<T> EnumList<T>(string field, bool required, int minCount = 0)
+        where T : struct, Enum
+    {
+        if (required && !_element.TryGetProperty(field, out _))
+        {
+            Required(field, JsonValueKind.Array, "a list");
+            return [];
+        }
+
+        var names = OptionalStrings(field);
+        var values = new List<T>();
+        for (var i = 0; i < names.Count; i++)
+        {
+            var errorsBefore = ErrorCount;
+            var value = ParseEnum<T>($"{field}[{i}]", names[i]);
+            if (ErrorCount != errorsBefore)
+            {
+                continue;
+            }
+
+            if (values.Contains(value))
+            {
+                Error($"{field}[{i}]", $"repeats \"{names[i]}\"");
+                continue;
+            }
+
+            values.Add(value);
+        }
+
+        if (names.Count < minCount)
+        {
+            Error(field, $"must list at least {minCount.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        return values;
+    }
+
+    /// <summary>Readers over the objects of a list field; empty when an optional list is absent.</summary>
+    public List<EntryReader> ObjectList(string field, bool required)
+    {
+        var array = required
+            ? Required(field, JsonValueKind.Array, "a list")
+            : Optional(field, JsonValueKind.Array, "a list");
+        if (array is not { } items)
+        {
+            return [];
+        }
+
+        var readers = new List<EntryReader>();
+        var index = 0;
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                readers.Add(new EntryReader(item, _source, Entry, $"{_path}{field}[{index}].", _errors, this));
+            }
+            else
+            {
+                Error($"{field}[{index}]", "must be an object");
+            }
+
+            index++;
+        }
+
+        return readers;
     }
 
     public T ParseEnum<T>(string field, string text)

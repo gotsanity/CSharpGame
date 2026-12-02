@@ -221,10 +221,33 @@ public sealed record ContentCatalog
 {
     /// <summary>Throws if two entries of one kind share an id.</summary>
     public ContentCatalog(IEnumerable<MonsterDefinition> monsters, IEnumerable<WeaponDefinition> weapons, IEnumerable<ArmorDefinition> armor)
+        : this(monsters, weapons, armor, [], [], [], [], [])
+    {
+    }
+
+    /// <summary>
+    /// Throws if two entries of one kind share an id, or if a weapon, an armor and a gear entry share one (equipment
+    /// names its items by id alone).
+    /// </summary>
+    public ContentCatalog(
+        IEnumerable<MonsterDefinition> monsters,
+        IEnumerable<WeaponDefinition> weapons,
+        IEnumerable<ArmorDefinition> armor,
+        IEnumerable<GearDefinition> gear,
+        IEnumerable<ClassDefinition> classes,
+        IEnumerable<SpeciesDefinition> species,
+        IEnumerable<BackgroundDefinition> backgrounds,
+        IEnumerable<FeatDefinition> feats)
     {
         Monsters = Sorted(monsters, m => m.Id, "monster");
         Weapons = Sorted(weapons, w => w.Id, "weapon");
         Armor = Sorted(armor, a => a.Id, "armor");
+        Gear = Sorted(gear, g => g.Id, "gear");
+        Classes = Sorted(classes, c => c.Id, "class");
+        Species = Sorted(species, s => s.Id, "species");
+        Backgrounds = Sorted(backgrounds, b => b.Id, "background");
+        Feats = Sorted(feats, f => f.Id, "feat");
+        Sorted(Weapons.Select(w => w.Id).Concat(Armor.Select(a => a.Id)).Concat(Gear.Select(g => g.Id)), id => id, "item");
         Fingerprint = ContentFingerprint.Of(this);
     }
 
@@ -237,11 +260,30 @@ public sealed record ContentCatalog
 
     public ValueList<ArmorDefinition> Armor { get; }
 
+    /// <summary>Adventuring gear and tools.</summary>
+    public ValueList<GearDefinition> Gear { get; }
+
+    public ValueList<ClassDefinition> Classes { get; }
+
+    public ValueList<SpeciesDefinition> Species { get; }
+
+    public ValueList<BackgroundDefinition> Backgrounds { get; }
+
+    public ValueList<FeatDefinition> Feats { get; }
+
     /// <summary>Identifies this content by value; see <see cref="ContentFingerprint"/>.</summary>
     public ContentFingerprint Fingerprint { get; }
 
     /// <summary>Whether there is no content at all.</summary>
-    public bool IsEmpty => Monsters.Count == 0 && Weapons.Count == 0 && Armor.Count == 0;
+    public bool IsEmpty =>
+        Monsters.Count == 0 && Weapons.Count == 0 && Armor.Count == 0 && Gear.Count == 0 && Classes.Count == 0
+        && Species.Count == 0 && Backgrounds.Count == 0 && Feats.Count == 0;
+
+    /// <summary>The display name of the weapon, armor or gear with this id; null if there is none.</summary>
+    public string? ItemName(string id) =>
+        Weapons.FirstOrDefault(w => w.Id == id)?.Name
+        ?? Armor.FirstOrDefault(a => a.Id == id)?.Name
+        ?? Gear.FirstOrDefault(g => g.Id == id)?.Name;
 
     private static ValueList<T> Sorted<T>(IEnumerable<T> entries, Func<T, string> id, string kind)
     {

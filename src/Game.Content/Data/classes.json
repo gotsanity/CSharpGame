@@ -1,0 +1,110 @@
+{
+  // Transcribed from the Core Traits tables of SRD 5.2.1 (CC-BY-4.0); see NOTICE.md: Cleric p. 36, Fighter p. 47,
+  // Rogue p. 61, Wizard p. 77. Only what a level 1 character needs; class features, subclasses and higher levels
+  // arrive with the class tickets. Level 1 hit points are the Hit Point Die's maximum plus the Con modifier (p. 22).
+  // The Wizard's Arcane Focus is its Quarterstaff ("Arcane Focus (Quarterstaff)").
+  "classes": [
+    {
+      "id": "cleric", "name": "Cleric", "srdPage": 36,
+      "primaryAbilities": ["wisdom"],
+      "hitDie": 8,
+      "savingThrows": ["wisdom", "charisma"],
+      "skillProficiencies": { "choose": 2, "from": ["history", "insight", "medicine", "persuasion", "religion"] },
+      "weaponProficiencies": [{ "category": "simple" }],
+      "armorTraining": ["light", "medium", "shield"],
+      "startingEquipment": [
+        {
+          "option": "A",
+          "items": [
+            { "id": "chain-shirt" }, { "id": "shield" }, { "id": "mace" }, { "id": "holy-symbol" }, { "id": "priests-pack" }
+          ],
+          "gp": 7
+        },
+        { "option": "B", "gp": 110 }
+      ]
+    },
+    {
+      "id": "fighter", "name": "Fighter", "srdPage": 47,
+      "primaryAbilities": ["strength", "dexterity"],
+      "hitDie": 10,
+      "savingThrows": ["strength", "constitution"],
+      "skillProficiencies": {
+        "choose": 2,
+        "from": [
+          "acrobatics", "animal-handling", "athletics", "history", "insight", "intimidation", "persuasion", "perception", "survival"
+        ]
+      },
+      "weaponProficiencies": [{ "category": "simple" }, { "category": "martial" }],
+      "armorTraining": ["light", "medium", "heavy", "shield"],
+      "startingEquipment": [
+        {
+          "option": "A",
+          "items": [
+            { "id": "chain-mail" }, { "id": "greatsword" }, { "id": "flail" }, { "id": "javelin", "quantity": 8 },
+            { "id": "dungeoneers-pack" }
+          ],
+          "gp": 4
+        },
+        {
+          "option": "B",
+          "items": [
+            { "id": "studded-leather-armor" }, { "id": "scimitar" }, { "id": "shortsword" }, { "id": "longbow" },
+            { "id": "arrows", "quantity": 20 }, { "id": "quiver" }, { "id": "dungeoneers-pack" }
+          ],
+          "gp": 11
+        },
+        { "option": "C", "gp": 155 }
+      ]
+    },
+    {
+      "id": "rogue", "name": "Rogue", "srdPage": 61,
+      "primaryAbilities": ["dexterity"],
+      "hitDie": 8,
+      "savingThrows": ["dexterity", "intelligence"],
+      "skillProficiencies": {
+        "choose": 4,
+        "from": [
+          "acrobatics", "athletics", "deception", "insight", "intimidation", "investigation", "perception", "persuasion",
+          "sleight-of-hand", "stealth"
+        ]
+      },
+      "weaponProficiencies": [{ "category": "simple" }, { "category": "martial", "withAnyProperty": ["finesse", "light"] }],
+      "toolProficiencies": ["thieves-tools"],
+      "armorTraining": ["light"],
+      "startingEquipment": [
+        {
+          "option": "A",
+          "items": [
+            { "id": "leather-armor" }, { "id": "dagger", "quantity": 2 }, { "id": "shortsword" }, { "id": "shortbow" },
+            { "id": "arrows", "quantity": 20 }, { "id": "quiver" }, { "id": "thieves-tools" }, { "id": "burglars-pack" }
+          ],
+          "gp": 8
+        },
+        { "option": "B", "gp": 100 }
+      ]
+    },
+    {
+      "id": "wizard", "name": "Wizard", "srdPage": 77,
+      "primaryAbilities": ["intelligence"],
+      "hitDie": 6,
+      "savingThrows": ["intelligence", "wisdom"],
+      "skillProficiencies": {
+        "choose": 2,
+        "from": ["arcana", "history", "insight", "investigation", "medicine", "nature", "religion"]
+      },
+      "weaponProficiencies": [{ "category": "simple" }],
+      "armorTraining": [],
+      "startingEquipment": [
+        {
+          "option": "A",
+          "items": [
+            { "id": "dagger", "quantity": 2 }, { "id": "quarterstaff", "note": "arcane focus" }, { "id": "robe" },
+            { "id": "spellbook" }, { "id": "scholars-pack" }
+          ],
+          "gp": 5
+        },
+        { "option": "B", "gp": 55 }
+      ]
+    }
+  ]
+}

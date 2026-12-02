@@ -1,0 +1,79 @@
+{
+  // Transcribed from "Background Descriptions" in SRD 5.2.1 (CC-BY-4.0), p. 83; see NOTICE.md. A background raises
+  // its three abilities by +2/+1 or +1/+1/+1, none above 20 (p. 21 and 83). The Soldier's Gaming Set is one kind of
+  // the player's choice; the kind is flavor only.
+  "backgrounds": [
+    {
+      "id": "acolyte", "name": "Acolyte", "srdPage": 83,
+      "abilityScores": ["intelligence", "wisdom", "charisma"],
+      "feat": { "id": "magic-initiate", "spellList": "cleric" },
+      "skillProficiencies": ["insight", "religion"],
+      "toolProficiency": "calligraphers-supplies",
+      "equipment": [
+        {
+          "option": "A",
+          "items": [
+            { "id": "calligraphers-supplies" }, { "id": "book", "note": "prayers" }, { "id": "holy-symbol" },
+            { "id": "parchment", "quantity": 10 }, { "id": "robe" }
+          ],
+          "gp": 8
+        },
+        { "option": "B", "gp": 50 }
+      ]
+    },
+    {
+      "id": "criminal", "name": "Criminal", "srdPage": 83,
+      "abilityScores": ["dexterity", "constitution", "intelligence"],
+      "feat": { "id": "alert" },
+      "skillProficiencies": ["sleight-of-hand", "stealth"],
+      "toolProficiency": "thieves-tools",
+      "equipment": [
+        {
+          "option": "A",
+          "items": [
+            { "id": "dagger", "quantity": 2 }, { "id": "thieves-tools" }, { "id": "crowbar" }, { "id": "pouch", "quantity": 2 },
+            { "id": "travelers-clothes" }
+          ],
+          "gp": 16
+        },
+        { "option": "B", "gp": 50 }
+      ]
+    },
+    {
+      "id": "sage", "name": "Sage", "srdPage": 83,
+      "abilityScores": ["constitution", "intelligence", "wisdom"],
+      "feat": { "id": "magic-initiate", "spellList": "wizard" },
+      "skillProficiencies": ["arcana", "history"],
+      "toolProficiency": "calligraphers-supplies",
+      "equipment": [
+        {
+          "option": "A",
+          "items": [
+            { "id": "quarterstaff" }, { "id": "calligraphers-supplies" }, { "id": "book", "note": "history" },
+            { "id": "parchment", "quantity": 8 }, { "id": "robe" }
+          ],
+          "gp": 8
+        },
+        { "option": "B", "gp": 50 }
+      ]
+    },
+    {
+      "id": "soldier", "name": "Soldier", "srdPage": 83,
+      "abilityScores": ["strength", "dexterity", "constitution"],
+      "feat": { "id": "savage-attacker" },
+      "skillProficiencies": ["athletics", "intimidation"],
+      "toolProficiency": "gaming-set",
+      "equipment": [
+        {
+          "option": "A",
+          "items": [
+            { "id": "spear" }, { "id": "shortbow" }, { "id": "arrows", "quantity": 20 }, { "id": "gaming-set" },
+            { "id": "healers-kit" }, { "id": "quiver" }, { "id": "travelers-clothes" }
+          ],
+          "gp": 14
+        },
+        { "option": "B", "gp": 50 }
+      ]
+    }
+  ]
+}

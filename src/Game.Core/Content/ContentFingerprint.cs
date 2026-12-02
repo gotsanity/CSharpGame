@@ -7,8 +7,10 @@ namespace Game.Core;
 /// fingerprint, so replaying against different content is refused instead of silently diverging (ADR-0003).
 /// </summary>
 /// <remarks>
-/// 64-bit FNV-1a over a canonical encoding of the catalog: its lists in id order, every field of every entry in
-/// declaration order (a monster's attacks after its behavior scripts), strings as their UTF-16 code units with a length prefix, and behavior scripts by name. It is
+/// 64-bit FNV-1a over a canonical encoding of the catalog: its lists in id order (monsters, weapons, armor, gear,
+/// classes, species, backgrounds, feats), every field of every entry in declaration order (a monster's attacks after its
+/// behavior scripts), nested lists as a count then
+/// their items, enums as ints, optional values as a presence flag then the value (0 or empty when absent), strings as their UTF-16 code units with a length prefix, and behavior scripts by name. It is
 /// written out by hand so it is the same in every process and on every platform; it never uses
 /// <see cref="object.GetHashCode"/>, whose string hashes are randomized per process.
 /// </remarks>
@@ -101,7 +103,139 @@ public readonly record struct ContentFingerprint(ulong Value)
             hash.Add(a.StealthDisadvantage);
         }
 
+        hash.Add(catalog.Gear.Count);
+        foreach (var g in catalog.Gear)
+        {
+            hash.Add(g.Id);
+            hash.Add(g.Name);
+            hash.Add(g.SrdPage);
+        }
+
+        hash.Add(catalog.Classes.Count);
+        foreach (var c in catalog.Classes)
+        {
+            hash.Add(c.Id);
+            hash.Add(c.Name);
+            hash.Add(c.SrdPage);
+            AddEnums(ref hash, c.PrimaryAbilities);
+            hash.Add(c.HitDie);
+            AddEnums(ref hash, c.SavingThrows);
+            hash.Add(c.Skills.Count);
+            AddEnums(ref hash, c.Skills.From);
+            hash.Add(c.WeaponProficiencies.Count);
+            foreach (var proficiency in c.WeaponProficiencies)
+            {
+                hash.Add((int)proficiency.Category);
+                hash.Add((int)proficiency.WithAnyProperty);
+            }
+
+            AddEnums(ref hash, c.ArmorTraining);
+            AddStrings(ref hash, c.ToolProficiencies);
+            AddEquipment(ref hash, c.StartingEquipment);
+        }
+
+        hash.Add(catalog.Species.Count);
+        foreach (var s in catalog.Species)
+        {
+            hash.Add(s.Id);
+            hash.Add(s.Name);
+            hash.Add(s.SrdPage);
+            AddEnums(ref hash, s.Sizes);
+            hash.Add(s.SpeedFeet);
+            hash.Add(s.DarkvisionFeet);
+            AddEnums(ref hash, s.Resistances);
+            hash.Add(s.HitPointBonusPerLevel);
+            hash.Add(s.OriginFeat);
+            hash.Add(s.Choice is not null);
+            if (s.Choice is { } choice)
+            {
+                hash.Add(choice.Name);
+                hash.Add(choice.Options.Count);
+                foreach (var option in choice.Options)
+                {
+                    hash.Add(option.Id);
+                    hash.Add(option.Name);
+                    AddOptional(ref hash, option.SpeedFeet);
+                    AddOptional(ref hash, option.DarkvisionFeet);
+                    AddOptional(ref hash, (int?)option.Resistance);
+                }
+            }
+
+            AddStrings(ref hash, s.Traits);
+        }
+
+        hash.Add(catalog.Backgrounds.Count);
+        foreach (var b in catalog.Backgrounds)
+        {
+            hash.Add(b.Id);
+            hash.Add(b.Name);
+            hash.Add(b.SrdPage);
+            AddEnums(ref hash, b.AbilityScores);
+            hash.Add(b.Feat.FeatId);
+            AddOptional(ref hash, (int?)b.Feat.SpellList);
+            AddEnums(ref hash, b.SkillProficiencies);
+            hash.Add(b.ToolProficiency);
+            AddEquipment(ref hash, b.Equipment);
+        }
+
+        hash.Add(catalog.Feats.Count);
+        foreach (var f in catalog.Feats)
+        {
+            hash.Add(f.Id);
+            hash.Add(f.Name);
+            hash.Add(f.SrdPage);
+            hash.Add((int)f.Category);
+            hash.Add(f.Repeatable);
+            AddEnums(ref hash, f.SpellLists);
+        }
+
         return new ContentFingerprint(hash.Value);
+    }
+
+    /// <summary>A list of enum values: its count, then each value as an int.</summary>
+    private static void AddEnums<T>(ref Fnv1a hash, ValueList<T> values)
+        where T : struct, Enum
+    {
+        hash.Add(values.Count);
+        foreach (var value in values)
+        {
+            hash.Add(Convert.ToInt32(value, CultureInfo.InvariantCulture));
+        }
+    }
+
+    private static void AddStrings(ref Fnv1a hash, ValueList<string> values)
+    {
+        hash.Add(values.Count);
+        foreach (var value in values)
+        {
+            hash.Add(value);
+        }
+    }
+
+    /// <summary>Whether there is a value, then the value (0 when there is none), like the weapon's optional fields.</summary>
+    private static void AddOptional(ref Fnv1a hash, int? value)
+    {
+        hash.Add(value is not null);
+        hash.Add(value ?? 0);
+    }
+
+    private static void AddEquipment(ref Fnv1a hash, ValueList<EquipmentOption> options)
+    {
+        hash.Add(options.Count);
+        foreach (var option in options)
+        {
+            hash.Add(option.Option);
+            hash.Add(option.Items.Count);
+            foreach (var item in option.Items)
+            {
+                hash.Add(item.ItemId);
+                hash.Add(item.Quantity);
+                hash.Add(item.Note is not null);
+                hash.Add(item.Note ?? string.Empty);
+            }
+
+            hash.Add(option.Gold);
+        }
     }
 
     /// <summary>64-bit FNV-1a, fed little-endian bytes.</summary>

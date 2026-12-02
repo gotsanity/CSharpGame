@@ -54,6 +54,29 @@
       "damage": "1d8", "damageType": "piercing",
       "properties": ["ammunition", "heavy", "two-handed"], "range": { "normal": 150, "long": 600 },
       "mastery": "slow"
+    },
+    {
+      "id": "javelin", "name": "Javelin", "srdPage": 91, "category": "simple", "kind": "melee",
+      "damage": "1d6", "damageType": "piercing",
+      "properties": ["thrown"], "range": { "normal": 30, "long": 120 },
+      "mastery": "slow"
+    },
+    {
+      "id": "spear", "name": "Spear", "srdPage": 91, "category": "simple", "kind": "melee",
+      "damage": "1d6", "damageType": "piercing",
+      "properties": ["thrown", "versatile"], "range": { "normal": 20, "long": 60 }, "versatileDamage": "1d8",
+      "mastery": "sap"
+    },
+    {
+      "id": "flail", "name": "Flail", "srdPage": 91, "category": "martial", "kind": "melee",
+      "damage": "1d8", "damageType": "bludgeoning",
+      "mastery": "sap"
+    },
+    {
+      "id": "greatsword", "name": "Greatsword", "srdPage": 91, "category": "martial", "kind": "melee",
+      "damage": "2d6", "damageType": "slashing",
+      "properties": ["heavy", "two-handed"],
+      "mastery": "graze"
     }
   ]
 }

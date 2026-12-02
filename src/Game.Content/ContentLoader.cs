@@ -5,7 +5,7 @@ namespace Game.Content;
 
 /// <summary>
 /// Loads and validates SRD-derived content from JSON. A content file is an object with any of the sections
-/// "monsters", "weapons" and "armor", each a list of entries. Loading either succeeds completely or reports
+/// "monsters", "weapons", "armor", "gear", "classes", "species", "backgrounds" and "feats", each a list of entries. Loading either succeeds completely or reports
 /// every problem found, naming the file, the entry and the field, so bad data fails at startup and never
 /// partway through a run.
 /// </summary>
@@ -13,7 +13,8 @@ namespace Game.Content;
 /// Every entry needs an "id" (lower-case words joined by hyphens, unique within its section), a "name" and an
 /// "srdPage": the SRD 5.2.1 page the entry is transcribed from. Unknown fields are errors, so a misspelt field
 /// cannot be silently ignored. Behavior scripts are referred to by name and resolved against a
-/// <see cref="BehaviorRegistry"/>; an unknown name is an error.
+/// <see cref="BehaviorRegistry"/>; an unknown name is an error. References between entries (equipment naming a weapon,
+/// armor or gear id; a background naming its feat) are checked once every source is read, so they may cross files.
 /// </remarks>
 public static class ContentLoader
 {
@@ -22,6 +23,9 @@ public static class ContentLoader
 
     private const int MaxScore = 30;
     private const int MaxSpeedFeet = 300;
+
+    /// <summary>The section names, as a file spells them.</summary>
+    private const string Sections = "\"monsters\", \"weapons\", \"armor\", \"gear\", \"classes\", \"species\", \"backgrounds\" or \"feats\"";
 
     /// <summary>Experience Points by Challenge Rating, SRD 5.2.1 p. 256. CR 0 is worth 0 or 10 XP.</summary>
     private static readonly (string Rating, int Xp)[] ExperienceByChallenge =
@@ -86,11 +90,31 @@ public static class ContentLoader
         private readonly List<MonsterDefinition> _monsters = [];
         private readonly List<WeaponDefinition> _weapons = [];
         private readonly List<ArmorDefinition> _armor = [];
+        private readonly List<GearDefinition> _gear = [];
+        private readonly List<ClassDefinition> _classes = [];
+        private readonly List<SpeciesDefinition> _species = [];
+        private readonly List<BackgroundDefinition> _backgrounds = [];
+        private readonly List<FeatDefinition> _feats = [];
+
+        // References to other entries, checked once every source is read.
+        private readonly List<Reference> _references = [];
 
         // Which source each id came from, per section, to report duplicates. Only looked up, never iterated.
         private readonly Dictionary<string, string> _monsterIds = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _weaponIds = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _armorIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _gearIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _classIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _speciesIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _backgroundIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _featIds = new(StringComparer.Ordinal);
+
+        private enum ReferenceKind
+        {
+            Item,
+            Tool,
+            Feat,
+        }
 
         public void Read(ContentSource source)
         {
@@ -110,7 +134,7 @@ public static class ContentLoader
                 var root = document.RootElement;
                 if (root.ValueKind != JsonValueKind.Object)
                 {
-                    _errors.Add(new ContentError(source.Name, null, "must be a JSON object with \"monsters\", \"weapons\" and/or \"armor\" lists"));
+                    _errors.Add(new ContentError(source.Name, null, $"must be a JSON object with {Sections} lists"));
                     return;
                 }
 
@@ -127,18 +151,97 @@ public static class ContentLoader
                         case "armor":
                             ReadSection(source.Name, section, "armor", _armorIds, ReadArmor, _armor);
                             break;
+                        case "gear":
+                            ReadSection(source.Name, section, "gear", _gearIds, ReadGear, _gear);
+                            break;
+                        case "classes":
+                            ReadSection(source.Name, section, "class", _classIds, ReadClass, _classes);
+                            break;
+                        case "species":
+                            ReadSection(source.Name, section, "species", _speciesIds, ReadSpecies, _species);
+                            break;
+                        case "backgrounds":
+                            ReadSection(source.Name, section, "background", _backgroundIds, ReadBackground, _backgrounds);
+                            break;
+                        case "feats":
+                            ReadSection(source.Name, section, "feat", _featIds, ReadFeat, _feats);
+                            break;
                         default:
-                            _errors.Add(new ContentError(source.Name, null, $"unknown section '{section.Name}' (expected \"monsters\", \"weapons\" or \"armor\")"));
+                            _errors.Add(new ContentError(source.Name, null, $"unknown section '{section.Name}' (expected {Sections})"));
                             break;
                     }
                 }
             }
         }
 
-        public ContentLoadResult Finish() =>
-            _errors.Count > 0
+        public ContentLoadResult Finish()
+        {
+            CheckReferences();
+            return _errors.Count > 0
                 ? ContentLoadResult.Failed(_errors)
-                : ContentLoadResult.Loaded(new ContentCatalog(_monsters, _weapons, _armor));
+                : ContentLoadResult.Loaded(new ContentCatalog(_monsters, _weapons, _armor, _gear, _classes, _species, _backgrounds, _feats));
+        }
+
+        /// <summary>
+        /// Every reference must name an entry of the right kind, wherever it was loaded from. Weapons, armor and gear
+        /// share one set of item ids, since equipment names its items by id alone.
+        /// </summary>
+        private void CheckReferences()
+        {
+            foreach (var (id, source) in _armorIds.Concat(_gearIds).Where(pair => _weaponIds.ContainsKey(pair.Key)).OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                _errors.Add(new ContentError(source, null, $"the item id '{id}' is used by more than one weapon, armor or gear entry"));
+            }
+
+            foreach (var (id, source) in _gearIds.Where(pair => _armorIds.ContainsKey(pair.Key)).OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                _errors.Add(new ContentError(source, null, $"the item id '{id}' is used by more than one weapon, armor or gear entry"));
+            }
+
+            foreach (var reference in _references)
+            {
+                var message = reference.Kind switch
+                {
+                    ReferenceKind.Item when !_weaponIds.ContainsKey(reference.Id) && !_armorIds.ContainsKey(reference.Id) && !_gearIds.ContainsKey(reference.Id) =>
+                        $"names an unknown item \"{reference.Id}\" (no weapon, armor or gear has that id)",
+                    ReferenceKind.Tool when !_gearIds.ContainsKey(reference.Id) => $"names an unknown tool \"{reference.Id}\" (no gear has that id)",
+                    ReferenceKind.Feat => FeatProblem(reference),
+                    _ => null,
+                };
+                if (message is not null)
+                {
+                    _errors.Add(new ContentError(reference.Source, reference.Entry, $"'{reference.Field}' {message}"));
+                }
+            }
+        }
+
+        private string? FeatProblem(Reference reference)
+        {
+            var feat = _feats.Find(f => string.Equals(f.Id, reference.Id, StringComparison.Ordinal));
+            if (feat is null)
+            {
+                return $"names an unknown feat \"{reference.Id}\"";
+            }
+
+            if (feat.Category != FeatCategory.Origin)
+            {
+                return $"must name an origin feat, not \"{reference.Id}\"";
+            }
+
+            if (feat.SpellLists.Count > 0 && reference.SpellList is null)
+            {
+                return $"names \"{reference.Id}\", which needs a spellList ({string.Join(", ", feat.SpellLists.Select(l => EnumNames.Of(l)))})";
+            }
+
+            if (reference.SpellList is { } given && !feat.SpellLists.Contains(given))
+            {
+                return feat.SpellLists.Count == 0
+                    ? $"gives a spellList but \"{reference.Id}\" draws on none"
+                    : $"gives the spellList \"{EnumNames.Of(given)}\", which \"{reference.Id}\" does not draw on";
+            }
+
+            return null;
+        }
 
         private void ReadSection<T>(
             string source,
@@ -514,5 +617,235 @@ public static class ContentLoader
 
             return new ArmorDefinition(id, name, page, category, armorClass, dexterity, strength, stealth);
         }
+
+        private static GearDefinition ReadGear(EntryReader entry, string id)
+        {
+            var (name, page) = ReadCommon(entry);
+            return new GearDefinition(id, name, page);
+        }
+
+        private ClassDefinition ReadClass(EntryReader entry, string id)
+        {
+            var (name, page) = ReadCommon(entry);
+            var primary = entry.EnumList<Ability>("primaryAbilities", required: true, minCount: 1);
+            var hitDie = entry.RequiredInt("hitDie", 6, 12);
+            if (hitDie is not (6 or 8 or 10 or 12))
+            {
+                entry.Error("hitDie", $"must be 6, 8, 10 or 12 (a D6 to D12 Hit Point Die), not {hitDie}");
+            }
+
+            var saves = entry.EnumList<Ability>("savingThrows", required: true, minCount: 2);
+            var skills = new SkillChoice(0, new ValueList<Skill>([]));
+            if (entry.RequiredObject("skillProficiencies") is { } skillReader)
+            {
+                var count = skillReader.RequiredInt("choose", 1, 18);
+                var from = skillReader.EnumList<Skill>("from", required: true, minCount: 1);
+                skillReader.RejectUnknownFields();
+                if (from.Count > 0 && count > from.Count)
+                {
+                    skillReader.Error("choose", $"must not be more than the {from.Count} skills to choose from, not {count}");
+                }
+
+                skills = new SkillChoice(count, new ValueList<Skill>(from));
+            }
+
+            var weapons = new List<WeaponProficiency>();
+            foreach (var proficiency in entry.ObjectList("weaponProficiencies", required: true))
+            {
+                var category = proficiency.RequiredEnum<WeaponCategory>("category");
+                var properties = WeaponProperties.None;
+                foreach (var property in proficiency.EnumList<WeaponProperties>("withAnyProperty", required: false))
+                {
+                    properties |= property;
+                }
+
+                proficiency.RejectUnknownFields();
+                weapons.Add(new WeaponProficiency(category, properties));
+            }
+
+            var armor = entry.EnumList<ArmorCategory>("armorTraining", required: true);
+            var tools = entry.OptionalStrings("toolProficiencies");
+            for (var i = 0; i < tools.Count; i++)
+            {
+                Refer(entry, $"toolProficiencies[{i}]", tools[i], ReferenceKind.Tool);
+            }
+
+            var equipment = ReadEquipment(entry, "startingEquipment");
+            return new ClassDefinition(
+                id,
+                name,
+                page,
+                new ValueList<Ability>(primary),
+                hitDie,
+                new ValueList<Ability>(saves),
+                skills,
+                new ValueList<WeaponProficiency>(weapons),
+                new ValueList<ArmorCategory>(armor),
+                new ValueList<string>(tools),
+                equipment);
+        }
+
+        private static SpeciesDefinition ReadSpecies(EntryReader entry, string id)
+        {
+            var (name, page) = ReadCommon(entry);
+            var sizes = entry.EnumList<CreatureSize>("sizes", required: true, minCount: 1);
+            var speed = entry.RequiredInt("speed", 5, MaxSpeedFeet);
+            var darkvision = entry.OptionalInt("darkvision", 0, MaxSpeedFeet) ?? 0;
+            var resistances = entry.EnumList<DamageType>("resistances", required: false);
+            var hitPointBonus = entry.OptionalInt("hitPointBonusPerLevel", 0, 10) ?? 0;
+            var originFeat = entry.OptionalBool("originFeat");
+            var choice = entry.OptionalObject("choice") is { } choiceReader ? ReadSpeciesChoice(choiceReader) : null;
+            var traits = entry.OptionalStrings("traits");
+            return new SpeciesDefinition(
+                id,
+                name,
+                page,
+                new ValueList<CreatureSize>(sizes),
+                speed,
+                darkvision,
+                new ValueList<DamageType>(resistances),
+                hitPointBonus,
+                originFeat,
+                choice,
+                new ValueList<string>(traits));
+        }
+
+        private static SpeciesChoice ReadSpeciesChoice(EntryReader choice)
+        {
+            var name = choice.RequiredString("name");
+            var options = new List<SpeciesOption>();
+            var readers = choice.ObjectList("options", required: true);
+            foreach (var option in readers)
+            {
+                var optionId = option.RequiredString("id");
+                if (optionId.Length > 0 && !IsValidId(optionId))
+                {
+                    option.Error("id", $"must be lower-case letters and digits joined by single hyphens, not \"{optionId}\"");
+                }
+                else if (options.Exists(o => string.Equals(o.Id, optionId, StringComparison.Ordinal)))
+                {
+                    option.Error("id", $"repeats \"{optionId}\"");
+                }
+
+                options.Add(new SpeciesOption(
+                    optionId,
+                    option.RequiredString("name"),
+                    option.OptionalInt("speed", 5, MaxSpeedFeet),
+                    option.OptionalInt("darkvision", 0, MaxSpeedFeet),
+                    option.OptionalEnum<DamageType>("resistance")));
+                option.RejectUnknownFields();
+            }
+
+            if (readers.Count < 2)
+            {
+                choice.Error("options", "must offer at least two options to choose from");
+            }
+
+            choice.RejectUnknownFields();
+            return new SpeciesChoice(name, new ValueList<SpeciesOption>(options));
+        }
+
+        private BackgroundDefinition ReadBackground(EntryReader entry, string id)
+        {
+            var (name, page) = ReadCommon(entry);
+            var abilities = entry.EnumList<Ability>("abilityScores", required: true);
+            if (abilities.Count != 3)
+            {
+                entry.Error("abilityScores", $"must list exactly three different abilities, not {abilities.Count}");
+            }
+
+            var feat = new FeatGrant(string.Empty);
+            if (entry.RequiredObject("feat") is { } featReader)
+            {
+                var featId = featReader.RequiredString("id");
+                var spellList = featReader.OptionalEnum<SpellList>("spellList");
+                featReader.RejectUnknownFields();
+                feat = new FeatGrant(featId, spellList);
+                if (featId.Length > 0)
+                {
+                    _references.Add(new Reference(featReader.Source, featReader.Entry, featReader.PathOf("id"), featId, ReferenceKind.Feat, spellList));
+                }
+            }
+
+            var skills = entry.EnumList<Skill>("skillProficiencies", required: true);
+            if (skills.Count != 2)
+            {
+                entry.Error("skillProficiencies", $"must list exactly two different skills, not {skills.Count}");
+            }
+
+            var tool = entry.RequiredString("toolProficiency");
+            if (tool.Length > 0)
+            {
+                Refer(entry, "toolProficiency", tool, ReferenceKind.Tool);
+            }
+
+            var equipment = ReadEquipment(entry, "equipment");
+            return new BackgroundDefinition(
+                id, name, page, new ValueList<Ability>(abilities), feat, new ValueList<Skill>(skills), tool, equipment);
+        }
+
+        private static FeatDefinition ReadFeat(EntryReader entry, string id)
+        {
+            var (name, page) = ReadCommon(entry);
+            var category = entry.RequiredEnum<FeatCategory>("category");
+            var repeatable = entry.OptionalBool("repeatable");
+            var spellLists = entry.EnumList<SpellList>("spellLists", required: false);
+            return new FeatDefinition(id, name, page, category, repeatable, new ValueList<SpellList>(spellLists));
+        }
+
+        /// <summary>Lettered equipment options, "A" first and in order: each a package of items and coins, or coins alone.</summary>
+        private ValueList<EquipmentOption> ReadEquipment(EntryReader entry, string field)
+        {
+            var options = new List<EquipmentOption>();
+            var errorsBefore = entry.ErrorCount;
+            var readers = entry.ObjectList(field, required: true);
+            var listRead = entry.ErrorCount == errorsBefore;
+            foreach (var reader in readers)
+            {
+                var expected = ((char)('A' + options.Count)).ToString();
+                var letter = reader.RequiredString("option");
+                if (letter.Length > 0 && !string.Equals(letter, expected, StringComparison.Ordinal))
+                {
+                    reader.Error("option", $"must be \"{expected}\": options are lettered A, B, C and so on, in order, not \"{letter}\"");
+                }
+
+                var items = new List<EquipmentItem>();
+                foreach (var item in reader.ObjectList("items", required: false))
+                {
+                    var itemId = item.RequiredString("id");
+                    var quantity = item.OptionalInt("quantity", 1, 1000) ?? 1;
+                    var note = item.OptionalString("note");
+                    item.RejectUnknownFields();
+                    if (itemId.Length > 0)
+                    {
+                        Refer(item, "id", itemId, ReferenceKind.Item);
+                    }
+
+                    items.Add(new EquipmentItem(itemId, quantity, note));
+                }
+
+                var gold = reader.RequiredInt("gp", 0, 100_000);
+                reader.RejectUnknownFields();
+                if (items.Count == 0 && gold == 0)
+                {
+                    reader.Error("items", "must hold at least one item, or the option must give some gp");
+                }
+
+                options.Add(new EquipmentOption(letter, new ValueList<EquipmentItem>(items), gold));
+            }
+
+            if (readers.Count == 0 && listRead)
+            {
+                entry.Error(field, "must offer at least one option");
+            }
+
+            return new ValueList<EquipmentOption>(options);
+        }
+
+        private void Refer(EntryReader reader, string field, string id, ReferenceKind kind) =>
+            _references.Add(new Reference(reader.Source, reader.Entry, reader.PathOf(field), id, kind, null));
+
+        /// <summary>A reference from one entry's field to another entry, by id.</summary>
+        private sealed record Reference(string Source, string Entry, string Field, string Id, ReferenceKind Kind, SpellList? SpellList);
     }
 }
