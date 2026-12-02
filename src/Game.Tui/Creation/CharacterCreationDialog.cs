@@ -300,9 +300,9 @@ internal sealed class CharacterCreationDialog
         var current = _increases is null ? 0 : Math.Max(0, options.FindIndex(o => o.Increases == _increases));
         var picked = Pick(
             "Ability score increases",
-            $"Your {_background.Name} background raises one score by 2 and another by 1, or all three by 1.\n"
-            + $"Scores now: {CharacterText.Scores(_scores!)}",
-            options.Select(o => $"{o.Text}  ->  {CharacterText.Scores(_scores!.Plus(o.Increases))}").ToList(),
+            $"Your {_background.Name} background raises one score by 2 and another by 1,\n"
+            + $"or all three by 1. Scores now: {AbilityScoreRules.Describe(_scores!)}",
+            options.Select(o => $"{o.Text}  ->  {AbilityScoreRules.Describe(_scores!.Plus(o.Increases))}").ToList(),
             current);
         if (picked is not { } index)
         {
@@ -351,10 +351,17 @@ internal sealed class CharacterCreationDialog
             ? CharacterText.Sheet(character, _content)
             : "These choices break the rules; go back and change them:\n" + string.Join('\n', result.Errors.Select(e => $"- {e}"));
         dialog.Add(new Label { Text = Wrap(text, Width - 4), X = 1, Y = 1 });
-        dialog.AddButton(new Button { Text = "Back" });
+        var back = new Button { Text = "Back" };
+        dialog.AddButton(back);
         if (result.Character is not null)
         {
-            dialog.AddButton(new Button { Text = "Begin" });
+            var begin = new Button { Text = "Begin" };
+            dialog.AddButton(begin);
+            begin.SetFocus();
+        }
+        else
+        {
+            back.SetFocus();
         }
 
         _app.Run(dialog);
@@ -371,6 +378,15 @@ internal sealed class CharacterCreationDialog
         list.SetSource(new ObservableCollection<string>(items));
         list.SelectedItem = Math.Clamp(selected, 0, items.Count - 1);
         dialog.Add(list);
+
+        // A line too long for the list is shown in full, wrapped, below it while it is selected.
+        if (items.Any(i => i.Length > Width - 4))
+        {
+            var detail = new Label { X = 1, Y = 3 + promptLines + Math.Min(items.Count, 12), Text = Wrap(items[list.SelectedItem ?? 0], Width - 4) };
+            list.ValueChanged += (_, _) => detail.Text = Wrap(items[Math.Clamp(list.SelectedItem ?? 0, 0, items.Count - 1)], Width - 4);
+            dialog.Add(detail);
+        }
+
         AddButtons(dialog);
         list.SetFocus();
         _app.Run(dialog);
