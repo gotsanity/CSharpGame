@@ -52,6 +52,15 @@ public sealed record StopCommand(long Tick, CreatureId Creature) : CreatureComma
     internal override void ApplyTo(World world) => world.Creature(Creature).Heading = null;
 }
 
+/// <summary>
+/// Take the stairs down. Standing on them, the creature arrives at the start of the next floor; anywhere else,
+/// or on the last floor, nothing happens but a <see cref="NoStairsHere"/> event.
+/// </summary>
+public sealed record TakeStairsCommand(long Tick, CreatureId Creature) : CreatureCommand(Tick, Creature)
+{
+    internal override void ApplyTo(World world) => world.TakeStairs(Creature, Tick);
+}
+
 /// <summary>Freeze the world if it is running, or resume it if it is paused.</summary>
 public sealed record TogglePauseCommand(long Tick) : Command(Tick)
 {

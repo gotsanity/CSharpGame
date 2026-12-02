@@ -91,6 +91,13 @@ internal sealed class Creature
         return true;
     }
 
+    /// <summary>Puts the creature down on <paramref name="position"/>, standing still, as when it arrives on a new floor.</summary>
+    public void PlaceAt(Position position)
+    {
+        Position = position;
+        Heading = null;
+    }
+
     public CreatureSnapshot Snapshot() => new(Id, Position, SpeedFeet, Heading, MovementBudget, DarkvisionFeet, TorchTicksLeft)
     {
         MonsterId = Monster?.Id,

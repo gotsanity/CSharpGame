@@ -41,9 +41,8 @@ public sealed class Run
         var random = new GameRandom(seed);
         if (setup is null)
         {
-            var map = TileMap.Room(width: random.NextInt(15, 41), height: random.NextInt(8, 21));
-            var start = new Position(random.NextInt(1, map.Width - 1), random.NextInt(1, map.Height - 1));
-            _world = new World(map, _events);
+            _world = new World(seed, _events);
+            var start = _world.Floor!.Start;
 
             // The player sets out with a lit torch, and no darkvision until species exist.
             var player = _world.AddCreature(start, PlayerSpeedFeet, carriesLitTorch: true);
@@ -194,6 +193,8 @@ public sealed class Run
         {
             Sight = _world.Sight,
             Explored = _world.SnapshotExplored(),
+            Floor = _world.FloorNumber,
+            Stairs = _world.Stairs,
         };
 
     /// <summary>A run without content (or with empty content) records no fingerprint.</summary>

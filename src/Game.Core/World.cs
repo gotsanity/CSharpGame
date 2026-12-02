@@ -11,18 +11,47 @@ internal sealed class World
     // Kept in id order, so every per-tick pass over creatures runs in a stable order (ADR-0003).
     private readonly List<Creature> _creatures = [];
     private readonly List<GameEvent> _events;
-    private readonly bool[] _explored;
+    private readonly ulong? _runSeed;
+    private bool[] _explored;
     private Creature? _viewer;
 
+    /// <summary>A world on a hand-built floor. It has no stairs, so the run stays on it.</summary>
     public World(TileMap map, List<GameEvent> events)
+        : this(map, floor: null, runSeed: null, events)
     {
-        Map = map;
-        _events = events;
-        _explored = new bool[map.Width * map.Height];
-        Sight = new Sight(map.Width, map.Height, ImmutableArray.Create(new byte[map.Width * map.Height]));
     }
 
-    public TileMap Map { get; }
+    /// <summary>A world on generated floor 1 of the run with seed <paramref name="runSeed"/>.</summary>
+    public World(ulong runSeed, List<GameEvent> events)
+        : this(Floors.Generate(runSeed, 1), runSeed, events)
+    {
+    }
+
+    private World(FloorMap floor, ulong runSeed, List<GameEvent> events)
+        : this(floor.Tiles, floor, runSeed, events)
+    {
+    }
+
+    private World(TileMap map, FloorMap? floor, ulong? runSeed, List<GameEvent> events)
+    {
+        _events = events;
+        _runSeed = runSeed;
+        Floor = floor;
+        Map = map;
+        _explored = new bool[map.Width * map.Height];
+        Sight = Unseen(map);
+    }
+
+    public TileMap Map { get; private set; }
+
+    /// <summary>The generated floor the world is on, or null on a hand-built one.</summary>
+    public FloorMap? Floor { get; private set; }
+
+    /// <summary>The number of the floor the world is on; a hand-built floor counts as floor 1.</summary>
+    public int FloorNumber => Floor?.Number ?? 1;
+
+    /// <summary>Where the stairs down are, or null on the last floor or a hand-built one, which have none.</summary>
+    public Position? Stairs => Floor is { } floor && floor.Number < Floors.Count ? floor.Stairs : null;
 
     public bool Paused { get; private set; }
 
@@ -61,6 +90,30 @@ internal sealed class World
         _events.Add(Paused ? new WorldPaused(tick) : new WorldResumed(tick));
     }
 
+    /// <summary>
+    /// Takes <paramref name="id"/> down to the start of the next floor if it stands on the stairs; otherwise says
+    /// there are no stairs here. Only the player exists so far, so the whole world moves to the new floor with it:
+    /// a fresh explored map, and sight recomputed at once.
+    /// </summary>
+    public void TakeStairs(CreatureId id, long tick)
+    {
+        var creature = Creature(id);
+        if (creature.Position != Stairs || _runSeed is not { } runSeed)
+        {
+            _events.Add(new NoStairsHere(tick, id, creature.Position));
+            return;
+        }
+
+        var next = Floors.Generate(runSeed, FloorNumber + 1);
+        Floor = next;
+        Map = next.Tiles;
+        _explored = new bool[Map.Width * Map.Height];
+        Sight = Unseen(Map);
+        creature.PlaceAt(next.Start);
+        UpdateVision();
+        _events.Add(new CreatureDescended(tick, id, next.Number, next.Start));
+    }
+
     /// <summary>Moves the world on by one tick, unless it is paused.</summary>
     public void Advance(long tick)
     {
@@ -92,6 +145,9 @@ internal sealed class World
     public ValueList<CreatureSnapshot> SnapshotCreatures() => new(_creatures.Select(c => c.Snapshot()));
 
     public ExploredMap SnapshotExplored() => new(Map.Width, Map.Height, ImmutableArray.Create(_explored));
+
+    private static Sight Unseen(TileMap map) =>
+        new(map.Width, map.Height, ImmutableArray.Create(new byte[map.Width * map.Height]));
 
     private void UpdateVision()
     {

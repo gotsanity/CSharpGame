@@ -42,7 +42,7 @@ public class ReplayTests
         // Seed, tick-stamped commands and the final tick are all a bug report needs (user story 100).
         var player = new CreatureId(1);
         var record = new RunRecord(
-            Seed: 2026,
+            Seed: 1,
             Commands: new ValueList<Command>([new MoveCommand(0, player, Direction.East), new StopCommand(25, player)]),
             FinalTick: 40);
 

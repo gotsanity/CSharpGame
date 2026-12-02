@@ -27,10 +27,10 @@ public class MovementTests
     [Fact]
     public void A_diagonal_step_costs_the_same_5_ft_as_an_orthogonal_one()
     {
-        var orthogonal = TilesWalkedIn(Direction.East, ticks: 120);
-        var diagonal = TilesWalkedIn(Direction.SouthEast, ticks: 120);
+        var orthogonal = TilesWalkedIn(Direction.East, ticks: 60);
+        var diagonal = TilesWalkedIn(Direction.SouthEast, ticks: 60);
 
-        Assert.Equal(12, orthogonal);
+        Assert.Equal(6, orthogonal);
         Assert.Equal(orthogonal, diagonal);
     }
 

@@ -25,6 +25,12 @@ public sealed record RunSnapshot(
     /// <summary>Every tile of the current floor the player has seen, including tiles now out of sight.</summary>
     public required ExploredMap Explored { get; init; }
 
+    /// <summary>The number of the floor the player is on, from 1 to <see cref="Floors.Count"/>.</summary>
+    public required int Floor { get; init; }
+
+    /// <summary>Where the stairs down are, or null where there are none: on the last floor, or a hand-built one.</summary>
+    public required Position? Stairs { get; init; }
+
     /// <summary>The other creatures the player can see right now, in id order.</summary>
     public IEnumerable<CreatureSnapshot> VisibleCreatures => Creatures.Where(c => c.Id != PlayerId && Sight.CanSee(c.Position));
 }

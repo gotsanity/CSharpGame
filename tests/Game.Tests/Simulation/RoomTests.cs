@@ -8,7 +8,7 @@ public class RoomTests
     [InlineData(1UL)]
     [InlineData(42UL)]
     [InlineData(ulong.MaxValue)]
-    public void A_run_starts_in_a_rectangular_room_walled_on_every_side(ulong seed)
+    public void A_run_starts_on_a_generated_floor_walled_all_round_its_edge(ulong seed)
     {
         var map = Run.Create(seed).Snapshot().Map;
 
@@ -17,9 +17,14 @@ public class RoomTests
             for (var x = 0; x < map.Width; x++)
             {
                 var onEdge = x == 0 || y == 0 || x == map.Width - 1 || y == map.Height - 1;
-                Assert.Equal(onEdge ? Tile.Wall : Tile.Floor, map[new Position(x, y)]);
+                if (onEdge)
+                {
+                    Assert.Equal(Tile.Wall, map[new Position(x, y)]);
+                }
             }
         }
+
+        Assert.Equal(Floors.Generate(seed, 1).Tiles, map);
     }
 
     [Theory]
