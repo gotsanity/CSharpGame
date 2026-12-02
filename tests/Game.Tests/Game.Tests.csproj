@@ -27,6 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Game.Content\Game.Content.csproj" />
     <ProjectReference Include="..\..\src\Game.Core\Game.Core.csproj" />
     <ProjectReference Include="..\..\src\Game.Tui\Game.Tui.csproj" />
   </ItemGroup>

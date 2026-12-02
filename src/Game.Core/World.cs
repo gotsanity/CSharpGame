@@ -31,9 +31,10 @@ internal sealed class World
     /// <summary>What the viewer (the player) can see at the end of the last world tick.</summary>
     public Sight Sight { get; private set; }
 
-    public Creature AddCreature(Position position, int speedFeet, int darkvisionFeet = 0, bool carriesLitTorch = false)
+    public Creature AddCreature(
+        Position position, int speedFeet, int darkvisionFeet = 0, bool carriesLitTorch = false, MonsterDefinition? monster = null)
     {
-        var creature = new Creature(new CreatureId(_creatures.Count + 1), position, speedFeet, darkvisionFeet, carriesLitTorch);
+        var creature = new Creature(new CreatureId(_creatures.Count + 1), position, speedFeet, darkvisionFeet, carriesLitTorch, monster);
         _creatures.Add(creature);
         UpdateVision();
         return creature;
@@ -47,6 +48,8 @@ internal sealed class World
     }
 
     public bool HasCreature(CreatureId id) => FindCreature(id) is not null;
+
+    public bool IsOccupied(Position position) => _creatures.Exists(c => c.Position == position);
 
     /// <summary>The creature with this id. Commands are validated on submit, so the id is known to exist.</summary>
     public Creature Creature(CreatureId id) =>

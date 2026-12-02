@@ -1,0 +1,124 @@
+using Game.Content;
+using Game.Core;
+
+namespace Game.Tests.Simulation;
+
+public class ContentRunTests
+{
+    private static readonly ContentCatalog Content = LoadStarterContent();
+
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(42UL)]
+    [InlineData(ulong.MaxValue)]
+    public void A_run_created_with_content_places_a_data_defined_monster_in_the_room(ulong seed)
+    {
+        var snapshot = Run.Create(seed, setup: null, Content).Snapshot();
+
+        var monster = Assert.Single(snapshot.Creatures, c => c.Id != snapshot.PlayerId);
+        var definition = Assert.Single(Content.Monsters, m => m.Id == monster.MonsterId);
+        Assert.Equal(definition.Name, monster.Name);
+        Assert.Equal(definition.Glyph, monster.Glyph);
+        Assert.Equal(definition.Speed.Walk, monster.SpeedFeet);
+        Assert.Equal(definition.DarkvisionFeet, monster.DarkvisionFeet);
+        Assert.Equal(Tile.Floor, snapshot.Map[monster.Position]);
+        Assert.NotEqual(snapshot.Player.Position, monster.Position);
+    }
+
+    [Fact]
+    public void The_player_is_not_a_monster()
+    {
+        var player = Run.Create(1, setup: null, Content).Snapshot().Player;
+
+        Assert.Null(player.MonsterId);
+        Assert.Null(player.Glyph);
+    }
+
+    [Fact]
+    public void The_monster_stands_still_while_the_world_runs()
+    {
+        var run = Run.Create(7, setup: null, Content);
+        var before = run.Snapshot().Creatures.Single(c => c.MonsterId is not null);
+
+        run.Advance(10 * Run.TicksPerSecond);
+
+        Assert.Equal(before.Position, run.Snapshot().Creatures.Single(c => c.MonsterId is not null).Position);
+    }
+
+    [Fact]
+    public void Which_monster_appears_depends_on_the_seed()
+    {
+        var monsters = Enumerable.Range(0, 40)
+            .Select(i => Run.Create((ulong)i, setup: null, Content).Snapshot().Creatures.Single(c => c.MonsterId is not null).MonsterId)
+            .Distinct()
+            .Count();
+
+        Assert.True(monsters > 1, "every seed placed the same monster");
+    }
+
+    [Fact]
+    public void Content_does_not_change_the_room_or_the_player_start()
+    {
+        var without = Run.Create(2026).Snapshot();
+        var with = Run.Create(2026, setup: null, Content).Snapshot();
+
+        Assert.Equal(without.Map, with.Map);
+        Assert.Equal(without.Player, with.Player);
+    }
+
+    [Fact]
+    public void A_run_without_content_holds_only_the_player()
+    {
+        Assert.Single(Run.Create(5).Snapshot().Creatures);
+        Assert.Single(Run.Create(5, setup: null, ContentCatalog.Empty).Snapshot().Creatures);
+        Assert.Single(Run.Create(5, setup: null, content: null).Snapshot().Creatures);
+    }
+
+    [Fact]
+    public void A_hand_built_setup_and_content_combine_the_monster_joins_the_setup_creatures_on_a_free_floor_tile()
+    {
+        var map = TileMap.Room(7, 5);
+        var setup = new RunSetup(map, new ValueList<CreatureSetup>([new CreatureSetup(new Position(1, 1)), new CreatureSetup(new Position(5, 3))]));
+
+        var snapshot = Run.Create(3, setup, Content).Snapshot();
+
+        Assert.Equal(3, snapshot.Creatures.Count);
+        Assert.Equal([new Position(1, 1), new Position(5, 3)], snapshot.Creatures.Take(2).Select(c => c.Position));
+        var monster = snapshot.Creatures[2];
+        Assert.NotNull(monster.MonsterId);
+        Assert.Equal(Tile.Floor, map[monster.Position]);
+        Assert.DoesNotContain(monster.Position, snapshot.Creatures.Take(2).Select(c => c.Position));
+    }
+
+    [Fact]
+    public void The_monster_starts_away_from_the_player_when_the_floor_allows()
+    {
+        for (ulong seed = 0; seed < 50; seed++)
+        {
+            var snapshot = Run.Create(seed, setup: null, Content).Snapshot();
+            var monster = snapshot.Creatures.Single(c => c.MonsterId is not null).Position;
+            var player = snapshot.Player.Position;
+
+            Assert.True(
+                Math.Max(Math.Abs(monster.X - player.X), Math.Abs(monster.Y - player.Y)) >= Run.MonsterStartDistanceTiles,
+                $"seed {seed}: the monster at {monster} starts within {Run.MonsterStartDistanceTiles} tiles of the player at {player}");
+        }
+    }
+
+    [Fact]
+    public void Snapshots_of_runs_from_separately_loaded_content_are_equal()
+    {
+        // Two loads give different object instances; snapshots must compare by value, not identity.
+        var a = Run.Create(11, setup: null, LoadStarterContent()).Snapshot();
+        var b = Run.Create(11, setup: null, LoadStarterContent()).Snapshot();
+
+        Assert.Equal(a, b);
+    }
+
+    private static ContentCatalog LoadStarterContent()
+    {
+        var result = StarterContent.Load();
+        Assert.True(result.Succeeded, result.Describe());
+        return result.Content!;
+    }
+}

@@ -1,0 +1,447 @@
+using System.Text.Json;
+using Game.Core;
+
+namespace Game.Content;
+
+/// <summary>
+/// Loads and validates SRD-derived content from JSON. A content file is an object with any of the sections
+/// "monsters", "weapons" and "armor", each a list of entries. Loading either succeeds completely or reports
+/// every problem found, naming the file, the entry and the field, so bad data fails at startup and never
+/// partway through a run.
+/// </summary>
+/// <remarks>
+/// Every entry needs an "id" (lower-case words joined by hyphens, unique within its section), a "name" and an
+/// "srdPage": the SRD 5.2.1 page the entry is transcribed from. Unknown fields are errors, so a misspelt field
+/// cannot be silently ignored. Behavior scripts are referred to by name and resolved against a
+/// <see cref="BehaviorRegistry"/>; an unknown name is an error.
+/// </remarks>
+public static class ContentLoader
+{
+    /// <summary>The number of pages in the SRD 5.2.1 PDF; page references must fall within it.</summary>
+    public const int SrdPageCount = 364;
+
+    private const int MaxScore = 30;
+    private const int MaxSpeedFeet = 300;
+
+    /// <summary>Experience Points by Challenge Rating, SRD 5.2.1 p. 256. CR 0 is worth 0 or 10 XP.</summary>
+    private static readonly (string Rating, int Xp)[] ExperienceByChallenge =
+    [
+        ("0", 10), ("1/8", 25), ("1/4", 50), ("1/2", 100), ("1", 200), ("2", 450), ("3", 700), ("4", 1_100),
+        ("5", 1_800), ("6", 2_300), ("7", 2_900), ("8", 3_900), ("9", 5_000), ("10", 5_900), ("11", 7_200),
+        ("12", 8_400), ("13", 10_000), ("14", 11_500), ("15", 13_000), ("16", 15_000), ("17", 18_000),
+        ("18", 20_000), ("19", 22_000), ("20", 25_000), ("21", 33_000), ("22", 41_000), ("23", 50_000),
+        ("24", 62_000), ("25", 75_000), ("26", 90_000), ("27", 105_000), ("28", 120_000), ("29", 135_000),
+        ("30", 155_000),
+    ];
+
+    private static readonly JsonDocumentOptions DocumentOptions = new()
+    {
+        AllowTrailingCommas = false,
+        CommentHandling = JsonCommentHandling.Skip,
+    };
+
+    public static ContentLoadResult Load(string sourceName, string json, BehaviorRegistry behaviors) =>
+        Load([new ContentSource(sourceName, json)], behaviors);
+
+    /// <summary>Loads every source together, as one body of content: ids must be unique across all of them.</summary>
+    public static ContentLoadResult Load(IEnumerable<ContentSource> sources, BehaviorRegistry behaviors)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(behaviors);
+
+        var loader = new Loading(behaviors);
+        foreach (var source in sources)
+        {
+            loader.Read(source);
+        }
+
+        return loader.Finish();
+    }
+
+    /// <summary>
+    /// Loads every *.json file in a directory, in ordinal file-name order. A missing directory, or one with no
+    /// content files, is an error: the game cannot run without content.
+    /// </summary>
+    public static ContentLoadResult LoadDirectory(string directory, BehaviorRegistry behaviors)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        if (!Directory.Exists(directory))
+        {
+            return ContentLoadResult.Failed([new ContentError(directory, null, "content directory not found")]);
+        }
+
+        var files = Directory.GetFiles(directory, "*.json").Order(StringComparer.Ordinal).ToList();
+        if (files.Count == 0)
+        {
+            return ContentLoadResult.Failed([new ContentError(directory, null, "no content files (*.json) found")]);
+        }
+
+        return Load(files.Select(f => new ContentSource(Path.GetFileName(f), File.ReadAllText(f))), behaviors);
+    }
+
+    /// <summary>One load in progress: what has been read so far and every error found.</summary>
+    private sealed class Loading(BehaviorRegistry behaviors)
+    {
+        private readonly List<ContentError> _errors = [];
+        private readonly List<MonsterDefinition> _monsters = [];
+        private readonly List<WeaponDefinition> _weapons = [];
+        private readonly List<ArmorDefinition> _armor = [];
+
+        // Which source each id came from, per section, to report duplicates. Only looked up, never iterated.
+        private readonly Dictionary<string, string> _monsterIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _weaponIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _armorIds = new(StringComparer.Ordinal);
+
+        public void Read(ContentSource source)
+        {
+            JsonDocument document;
+            try
+            {
+                document = JsonDocument.Parse(source.Json, DocumentOptions);
+            }
+            catch (JsonException ex)
+            {
+                _errors.Add(new ContentError(source.Name, null, $"malformed JSON (line {ex.LineNumber + 1}): {ex.Message}"));
+                return;
+            }
+
+            using (document)
+            {
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                {
+                    _errors.Add(new ContentError(source.Name, null, "must be a JSON object with \"monsters\", \"weapons\" and/or \"armor\" lists"));
+                    return;
+                }
+
+                foreach (var section in root.EnumerateObject())
+                {
+                    switch (section.Name)
+                    {
+                        case "monsters":
+                            ReadSection(source.Name, section, "monster", _monsterIds, ReadMonster, _monsters);
+                            break;
+                        case "weapons":
+                            ReadSection(source.Name, section, "weapon", _weaponIds, ReadWeapon, _weapons);
+                            break;
+                        case "armor":
+                            ReadSection(source.Name, section, "armor", _armorIds, ReadArmor, _armor);
+                            break;
+                        default:
+                            _errors.Add(new ContentError(source.Name, null, $"unknown section '{section.Name}' (expected \"monsters\", \"weapons\" or \"armor\")"));
+                            break;
+                    }
+                }
+            }
+        }
+
+        public ContentLoadResult Finish() =>
+            _errors.Count > 0
+                ? ContentLoadResult.Failed(_errors)
+                : ContentLoadResult.Loaded(new ContentCatalog(_monsters, _weapons, _armor));
+
+        private void ReadSection<T>(
+            string source,
+            JsonProperty section,
+            string kind,
+            Dictionary<string, string> ids,
+            Func<EntryReader, string, T> read,
+            List<T> into)
+        {
+            if (section.Value.ValueKind != JsonValueKind.Array)
+            {
+                _errors.Add(new ContentError(source, null, $"'{section.Name}' must be a list of entries"));
+                return;
+            }
+
+            var index = 0;
+            foreach (var element in section.Value.EnumerateArray())
+            {
+                var label = $"{section.Name}[{index++}]";
+                if (element.ValueKind != JsonValueKind.Object)
+                {
+                    _errors.Add(new ContentError(source, label, "must be an object"));
+                    continue;
+                }
+
+                // Name the entry by its id when it has a usable one, so every error says which entry it is in.
+                if (element.TryGetProperty("id", out var idValue) && idValue.ValueKind == JsonValueKind.String && IsValidId(idValue.GetString()!))
+                {
+                    label = $"{kind} '{idValue.GetString()}'";
+                }
+
+                var entry = new EntryReader(element, source, label, string.Empty, _errors);
+                var id = ReadId(entry);
+                if (id.Length > 0 && !ids.TryAdd(id, source))
+                {
+                    entry.Error("id", $"duplicates the {kind} '{id}' already loaded from {ids[id]}");
+                }
+
+                var value = read(entry, id);
+                entry.RejectUnknownFields();
+                ProductIdentity.Check(element, string.Empty, entry);
+                if (!entry.Failed)
+                {
+                    into.Add(value);
+                }
+            }
+        }
+
+        /// <summary>The entry's id, or empty (with an error recorded) if it has no valid one.</summary>
+        private static string ReadId(EntryReader entry)
+        {
+            var read = entry.RequiredString("id");
+            if (read.Length > 0 && !IsValidId(read))
+            {
+                entry.Error("id", $"must be lower-case letters and digits joined by single hyphens, e.g. \"goblin-warrior\", not \"{read}\"");
+                return string.Empty;
+            }
+
+            return read;
+        }
+
+        private static bool IsValidId(string id)
+        {
+            if (id.Length == 0 || id[0] == '-' || id[^1] == '-' || id.Contains("--", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            return id.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
+        }
+
+        private static (string Name, int SrdPage) ReadCommon(EntryReader entry) =>
+            (entry.RequiredString("name"), entry.RequiredInt("srdPage", 1, SrdPageCount));
+
+        private MonsterDefinition ReadMonster(EntryReader entry, string id)
+        {
+            var (name, page) = ReadCommon(entry);
+            var size = entry.RequiredEnum<CreatureSize>("size");
+            var type = entry.RequiredString("type");
+            var armorClass = entry.RequiredInt("armorClass", 1, MaxScore);
+            // Compare hit points with the dice only when both read cleanly.
+            var errorsBefore = entry.ErrorCount;
+            var hitPoints = entry.RequiredInt("hitPoints", 1, 1000);
+            var hitDice = entry.RequiredDice("hitDice");
+            if (entry.ErrorCount == errorsBefore && hitDice.Average != hitPoints)
+            {
+                entry.Error("hitPoints", $"must be the average of its hit dice {hitDice} ({hitDice.Average}), not {hitPoints}");
+            }
+
+            var speed = ReadSpeeds(entry);
+            var abilities = ReadAbilities(entry);
+            var darkvision = ReadDarkvision(entry);
+            var challenge = entry.RequiredString("challengeRating");
+            var tableXp = Array.Find(ExperienceByChallenge, row => string.Equals(row.Rating, challenge, StringComparison.Ordinal));
+            if (challenge.Length > 0 && tableXp.Rating is null)
+            {
+                entry.Error("challengeRating", $"must be 0, 1/8, 1/4, 1/2 or a whole number from 1 to 30, not \"{challenge}\"");
+            }
+
+            var errorsBeforeXp = entry.ErrorCount;
+            var experience = entry.RequiredInt("experiencePoints", 0, 155_000);
+            if (tableXp.Rating is not null && entry.ErrorCount == errorsBeforeXp)
+            {
+                var matches = experience == tableXp.Xp || (challenge == "0" && experience == 0);
+                if (!matches)
+                {
+                    var expected = challenge == "0" ? "0 or 10" : tableXp.Xp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    entry.Error("experiencePoints", $"must be {expected} for challenge rating {challenge}, not {experience}");
+                }
+            }
+
+            var glyph = ReadGlyph(entry);
+            var scripts = ReadBehaviors(entry);
+
+            return new MonsterDefinition(
+                id,
+                name,
+                page,
+                size,
+                type,
+                armorClass,
+                hitPoints,
+                hitDice,
+                speed,
+                abilities,
+                darkvision,
+                challenge,
+                experience,
+                glyph,
+                new ValueList<BehaviorScript>(scripts));
+        }
+
+        private static Speeds ReadSpeeds(EntryReader entry)
+        {
+            if (entry.RequiredObject("speed") is not { } speed)
+            {
+                return new Speeds(0, 0, 0, 0, 0);
+            }
+
+            var result = new Speeds(
+                speed.RequiredInt("walk", 5, MaxSpeedFeet),
+                speed.OptionalInt("climb", 0, MaxSpeedFeet) ?? 0,
+                speed.OptionalInt("fly", 0, MaxSpeedFeet) ?? 0,
+                speed.OptionalInt("swim", 0, MaxSpeedFeet) ?? 0,
+                speed.OptionalInt("burrow", 0, MaxSpeedFeet) ?? 0);
+            speed.RejectUnknownFields();
+            return result;
+        }
+
+        private static AbilityScores ReadAbilities(EntryReader entry)
+        {
+            if (entry.RequiredObject("abilities") is not { } abilities)
+            {
+                return new AbilityScores(0, 0, 0, 0, 0, 0);
+            }
+
+            var result = new AbilityScores(
+                abilities.RequiredInt("str", 1, MaxScore),
+                abilities.RequiredInt("dex", 1, MaxScore),
+                abilities.RequiredInt("con", 1, MaxScore),
+                abilities.RequiredInt("int", 1, MaxScore),
+                abilities.RequiredInt("wis", 1, MaxScore),
+                abilities.RequiredInt("cha", 1, MaxScore));
+            abilities.RejectUnknownFields();
+            return result;
+        }
+
+        /// <summary>Senses are optional; a monster without them has none.</summary>
+        private static int ReadDarkvision(EntryReader entry)
+        {
+            if (entry.OptionalObject("senses") is not { } senses)
+            {
+                return 0;
+            }
+
+            var darkvision = senses.OptionalInt("darkvision", 0, MaxSpeedFeet) ?? 0;
+            senses.RejectUnknownFields();
+            return darkvision;
+        }
+
+        private static char ReadGlyph(EntryReader entry)
+        {
+            var glyph = entry.RequiredString("glyph");
+            if (glyph.Length == 0)
+            {
+                return '?';
+            }
+
+            // One printable ASCII character that the map does not already use: walls, floor, the player, stairs.
+            if (glyph.Length != 1 || glyph[0] is < '!' or > '~' or '#' or '.' or '@' or '>')
+            {
+                entry.Error("glyph", $"must be a single printable ASCII character other than #, ., @ and >, not \"{glyph}\"");
+                return '?';
+            }
+
+            return glyph[0];
+        }
+
+        private List<BehaviorScript> ReadBehaviors(EntryReader entry)
+        {
+            var scripts = new List<BehaviorScript>();
+            var names = entry.OptionalStrings("behaviors");
+            for (var i = 0; i < names.Count; i++)
+            {
+                if (behaviors.Resolve(names[i]) is { } script)
+                {
+                    scripts.Add(script);
+                }
+                else
+                {
+                    var known = behaviors.Names.Count == 0 ? "none are registered" : $"known scripts: {string.Join(", ", behaviors.Names)}";
+                    entry.Error($"behaviors[{i}]", $"names an unknown behavior script \"{names[i]}\" ({known})");
+                }
+            }
+
+            return scripts;
+        }
+
+        private static WeaponDefinition ReadWeapon(EntryReader entry, string id)
+        {
+            var (name, page) = ReadCommon(entry);
+            var category = entry.RequiredEnum<WeaponCategory>("category");
+            var kind = entry.RequiredEnum<WeaponRange>("kind");
+            var damage = entry.RequiredDice("damage");
+            var damageType = entry.RequiredEnum<DamageType>("damageType");
+
+            var properties = WeaponProperties.None;
+            var listed = entry.OptionalStrings("properties");
+            for (var i = 0; i < listed.Count; i++)
+            {
+                var property = entry.ParseEnum<WeaponProperties>($"properties[{i}]", listed[i]);
+                if (property == WeaponProperties.None)
+                {
+                    continue;
+                }
+
+                if (properties.HasFlag(property))
+                {
+                    entry.Error($"properties[{i}]", $"repeats \"{listed[i]}\"");
+                }
+
+                properties |= property;
+            }
+
+            var versatile = entry.OptionalDice("versatileDamage");
+            if (properties.HasFlag(WeaponProperties.Versatile) != versatile.HasValue)
+            {
+                entry.Error("versatileDamage", "must be given exactly when the weapon has the versatile property");
+            }
+
+            RangeFeet? range = null;
+            if (entry.OptionalObject("range") is { } rangeReader)
+            {
+                var normal = rangeReader.RequiredInt("normal", 5, 1000);
+                var far = rangeReader.RequiredInt("long", 5, 1000);
+                rangeReader.RejectUnknownFields();
+                if (far < normal)
+                {
+                    rangeReader.Error("long", $"must not be shorter than the normal range ({normal})");
+                }
+
+                range = new RangeFeet(normal, far);
+            }
+
+            var needsRange = properties.HasFlag(WeaponProperties.Thrown) || properties.HasFlag(WeaponProperties.Ammunition);
+            if (needsRange != range is not null)
+            {
+                entry.Error("range", "must be given exactly when the weapon has the thrown or ammunition property");
+            }
+
+            var mastery = entry.RequiredEnum<WeaponMastery>("mastery");
+
+            return new WeaponDefinition(
+                id, name, page, category, kind, damage, damageType, properties, versatile, range, mastery);
+        }
+
+        private static ArmorDefinition ReadArmor(EntryReader entry, string id)
+        {
+            var (name, page) = ReadCommon(entry);
+            var category = entry.RequiredEnum<ArmorCategory>("category");
+            var armorClass = entry.RequiredInt("armorClass", 1, MaxScore);
+            var maxDex = entry.OptionalInt("maxDexterityBonus", 0, 10);
+            switch (category)
+            {
+                case ArmorCategory.Medium when maxDex is null:
+                    entry.Error("maxDexterityBonus", "is required for medium armor");
+                    break;
+                case ArmorCategory.Light or ArmorCategory.Heavy or ArmorCategory.Shield when maxDex is not null:
+                    entry.Error("maxDexterityBonus", $"applies only to medium armor; {EnumNames.Of(category)} armor must leave it out");
+                    break;
+            }
+
+            var dexterity = category switch
+            {
+                ArmorCategory.Light => (int?)null,
+                ArmorCategory.Medium => maxDex,
+                _ => 0,
+            };
+
+            var strength = entry.OptionalInt("strengthRequirement", 1, MaxScore) ?? 0;
+            var stealth = entry.OptionalBool("stealthDisadvantage");
+
+            return new ArmorDefinition(id, name, page, category, armorClass, dexterity, strength, stealth);
+        }
+    }
+}

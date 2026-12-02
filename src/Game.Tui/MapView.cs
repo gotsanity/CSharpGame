@@ -7,7 +7,7 @@ namespace Game.Tui;
 
 /// <summary>
 /// Draws the explored map as ASCII, centred in the view: <c>#</c> wall, <c>.</c> floor, <c>@</c> the player and
-/// <c>c</c> each other creature in sight. Tiles in bright light are drawn bright, dim ones grey, and explored
+/// each other creature in sight by its content glyph (<c>c</c> for a creature without one). Tiles in bright light are drawn bright, dim ones grey, and explored
 /// tiles out of sight dark grey; unexplored tiles stay blank.
 /// </summary>
 internal sealed class MapView : View
@@ -31,7 +31,7 @@ internal sealed class MapView : View
         var left = Math.Max(0, (Viewport.Width - map.Width) / 2);
         var top = Math.Max(0, (Viewport.Height - map.Height) / 2);
         var background = GetAttributeForRole(VisualRole.Normal).Background;
-        var creatures = _snapshot.VisibleCreatures.ToDictionary(c => c.Position, c => c.Id);
+        var creatures = _snapshot.VisibleCreatures.ToDictionary(c => c.Position, c => c.Glyph ?? 'c');
 
         for (var y = 0; y < map.Height; y++)
         {
@@ -43,14 +43,16 @@ internal sealed class MapView : View
                     continue;
                 }
 
-                var glyph = position == _snapshot.Player.Position ? '@'
-                    : creatures.ContainsKey(position) ? 'c'
+                var isPlayer = position == _snapshot.Player.Position;
+                var isCreature = creatures.TryGetValue(position, out var creatureGlyph);
+                var glyph = isPlayer ? '@'
+                    : isCreature ? creatureGlyph
                     : map[position] == Tile.Wall ? '#'
                     : '.';
-                var color = glyph switch
+                var color = (isPlayer, isCreature) switch
                 {
-                    '@' => ColorName16.BrightYellow,
-                    'c' => ColorName16.BrightRed,
+                    (true, _) => ColorName16.BrightYellow,
+                    (_, true) => ColorName16.BrightRed,
                     _ => _snapshot.Sight[position] switch
                     {
                         Light.Bright => ColorName16.White,

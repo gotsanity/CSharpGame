@@ -1,3 +1,4 @@
+using Game.Content;
 using Game.Core;
 using Game.Tui;
 using Game.Tui.Launch;
@@ -5,6 +6,13 @@ using Terminal.Gui.App;
 
 // Usage: Game.Tui [--seed <number>]. Without --seed the player is offered seed entry or a random seed.
 ulong? seed = SeedArguments.Parse(args);
+
+// Content is loaded and validated before the UI starts: bad data stops the game here, never mid-run.
+var content = StartupContent.Load(StarterContent.Directory, Console.Error);
+if (content is null)
+{
+    return 1;
+}
 
 using var app = Application.Create().Init();
 
@@ -14,6 +22,6 @@ if (seed is null)
     return 0;
 }
 
-using var window = new GameWindow(app, Run.Create(seed.Value));
+using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content));
 app.Run(window);
 return 0;

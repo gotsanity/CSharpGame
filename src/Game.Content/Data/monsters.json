@@ -1,0 +1,73 @@
+{
+  // Transcribed from the SRD 5.2.1 (CC-BY-4.0); see NOTICE.md. srdPage is the page each stat block starts on.
+  // Only the fields the simulation uses so far; attacks, skills and other senses arrive with the slices that use them.
+  "monsters": [
+    {
+      "id": "goblin-warrior",
+      "name": "Goblin Warrior",
+      "srdPage": 290,
+      "size": "small",
+      "type": "fey (goblinoid)",
+      "armorClass": 15,
+      "hitPoints": 10,
+      "hitDice": "3d6",
+      "speed": { "walk": 30 },
+      "abilities": { "str": 8, "dex": 15, "con": 10, "int": 10, "wis": 8, "cha": 8 },
+      "senses": { "darkvision": 60 },
+      "challengeRating": "1/4",
+      "experiencePoints": 50,
+      "glyph": "g",
+      "behaviors": ["nimble-escape"]
+    },
+    {
+      "id": "kobold-warrior",
+      "name": "Kobold Warrior",
+      "srdPage": 302,
+      "size": "small",
+      "type": "dragon",
+      "armorClass": 14,
+      "hitPoints": 7,
+      "hitDice": "3d6 - 3",
+      "speed": { "walk": 30 },
+      "abilities": { "str": 7, "dex": 15, "con": 9, "int": 8, "wis": 7, "cha": 8 },
+      "senses": { "darkvision": 60 },
+      "challengeRating": "1/8",
+      "experiencePoints": 25,
+      "glyph": "k",
+      "behaviors": ["pack-tactics", "sunlight-sensitivity"]
+    },
+    {
+      "id": "giant-rat",
+      "name": "Giant Rat",
+      "srdPage": 353,
+      "size": "small",
+      "type": "beast",
+      "armorClass": 13,
+      "hitPoints": 7,
+      "hitDice": "2d6",
+      "speed": { "walk": 30, "climb": 30 },
+      "abilities": { "str": 7, "dex": 16, "con": 11, "int": 2, "wis": 10, "cha": 4 },
+      "senses": { "darkvision": 60 },
+      "challengeRating": "1/8",
+      "experiencePoints": 25,
+      "glyph": "r",
+      "behaviors": ["pack-tactics"]
+    },
+    {
+      "id": "skeleton",
+      "name": "Skeleton",
+      "srdPage": 325,
+      "size": "medium",
+      "type": "undead",
+      "armorClass": 14,
+      "hitPoints": 13,
+      "hitDice": "2d8 + 4",
+      "speed": { "walk": 30 },
+      "abilities": { "str": 10, "dex": 16, "con": 15, "int": 6, "wis": 8, "cha": 5 },
+      "senses": { "darkvision": 60 },
+      "challengeRating": "1/4",
+      "experiencePoints": 50,
+      "glyph": "s"
+    }
+  ]
+}

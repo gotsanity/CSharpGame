@@ -239,7 +239,7 @@ There are no hand-made templates. Special roles are **assigned by rules** in a p
 
 ### Data files
 - Monsters, spells, items, classes, species and backgrounds are **JSON data files** loaded at startup.
-- Behavior that the data cannot express is written as **named C# behavior scripts**, which the data refers to (for example, `"behavior": "PackTactics"`).
+- Behavior that the data cannot express is written as **named C# behavior scripts**, which the data refers to (for example, `"behaviors": ["pack-tactics"]`), resolved against a registry when content loads.
 - A **validator** checks every file at load time, so a bad entry fails at startup, not partway through a run.
 
 ### Converting the SRD
