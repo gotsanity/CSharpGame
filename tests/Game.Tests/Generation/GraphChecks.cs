@@ -45,6 +45,84 @@ internal static class GraphChecks
         return distances;
     }
 
+    /// <summary>
+    /// The corridor networks actually carved: floor tiles outside every room, grouped by 8-way flood fill (the way
+    /// creatures move) that stops at room floor. For each network, the ids of the rooms whose floor it touches.
+    /// </summary>
+    public static List<SortedSet<int>> CorridorNetworks(FloorMap floor)
+    {
+        var roomAt = new Dictionary<Position, int>();
+        foreach (var room in floor.Rooms.Rooms)
+        {
+            for (var y = room.Bounds.Y; y < room.Bounds.Bottom; y++)
+            {
+                for (var x = room.Bounds.X; x < room.Bounds.Right; x++)
+                {
+                    roomAt[new Position(x, y)] = room.Id;
+                }
+            }
+        }
+
+        int? RoomAt(Position position) => roomAt.TryGetValue(position, out var id) ? id : null;
+        bool IsCorridor(Position position) => floor.Tiles[position] == Tile.Floor && RoomAt(position) is null;
+
+        var seen = new HashSet<Position>();
+        var networks = new List<SortedSet<int>>();
+        for (var y = 0; y < floor.Tiles.Height; y++)
+        {
+            for (var x = 0; x < floor.Tiles.Width; x++)
+            {
+                var origin = new Position(x, y);
+                if (!IsCorridor(origin) || !seen.Add(origin))
+                {
+                    continue;
+                }
+
+                var touched = new SortedSet<int>();
+                var frontier = new Queue<Position>([origin]);
+                while (frontier.TryDequeue(out var position))
+                {
+                    foreach (var direction in Enum.GetValues<Direction>())
+                    {
+                        var next = position.Step(direction);
+                        if (RoomAt(next) is { } room && floor.Tiles[next] == Tile.Floor)
+                        {
+                            touched.Add(room);
+                        }
+                        else if (IsCorridor(next) && seen.Add(next))
+                        {
+                            frontier.Enqueue(next);
+                        }
+                    }
+                }
+
+                networks.Add(touched);
+            }
+        }
+
+        return networks;
+    }
+
+    /// <summary>The floor tiles in a room's wall ring: its openings.</summary>
+    public static List<Position> Openings(TileMap tiles, Room room)
+    {
+        var bounds = room.Bounds;
+        var openings = new List<Position>();
+        for (var y = bounds.Y - 1; y <= bounds.Bottom; y++)
+        {
+            for (var x = bounds.X - 1; x <= bounds.Right; x++)
+            {
+                var position = new Position(x, y);
+                if (!bounds.Contains(position) && tiles[position] == Tile.Floor)
+                {
+                    openings.Add(position);
+                }
+            }
+        }
+
+        return openings;
+    }
+
     /// <summary>Whether two areas share a stretch of border at least one tile long (touching corners do not count).</summary>
     public static bool Touch(TileRect a, TileRect b)
     {

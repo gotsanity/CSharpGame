@@ -38,4 +38,31 @@ public sealed record RoomGraph(ValueList<Room> Rooms, ValueList<RoomEdge> Edges)
 public sealed record Room(int Id, TileRect Bounds, TileRect Area);
 
 /// <summary>A corridor joining two rooms, stored with <see cref="A"/> less than <see cref="B"/>.</summary>
-public readonly record struct RoomEdge(int A, int B);
+/// <param name="A">The lower room id.</param>
+/// <param name="B">The higher room id.</param>
+/// <param name="DoorA">The corridor's doorway: the one opening in room A's wall it passes through.</param>
+/// <param name="DoorB">The corridor's doorway in room B's wall.</param>
+public readonly record struct RoomEdge(int A, int B, Position DoorA, Position DoorB)
+{
+    public RoomPair Pair => new(A, B);
+}
+
+/// <summary>Two rooms, by id, with <see cref="A"/> less than <see cref="B"/>: a corridor that exists or could.</summary>
+public readonly record struct RoomPair
+{
+    public RoomPair(int a, int b)
+    {
+        if (a == b)
+        {
+            throw new ArgumentException("A pair needs two different rooms.", nameof(b));
+        }
+
+        (A, B) = a < b ? (a, b) : (b, a);
+    }
+
+    public int A { get; }
+
+    public int B { get; }
+
+    public override string ToString() => $"{A}-{B}";
+}

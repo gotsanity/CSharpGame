@@ -26,7 +26,7 @@ public sealed record RunSnapshot(
     public required ExploredMap Explored { get; init; }
 
     /// <summary>The number of the floor the player is on, from 1 to <see cref="Floors.Count"/>.</summary>
-    public required int Floor { get; init; }
+    public required int FloorNumber { get; init; }
 
     /// <summary>Where the stairs down are, or null where there are none: on the last floor, or a hand-built one.</summary>
     public required Position? Stairs { get; init; }

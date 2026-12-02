@@ -45,6 +45,69 @@ public class FloorGenerationTests
         }
     }
 
+    [Fact]
+    public void The_room_graph_is_exactly_what_the_corridors_physically_connect()
+    {
+        var mismatches = new List<string>();
+        for (ulong runSeed = 0; runSeed < 300; runSeed++)
+        {
+            for (var number = 1; number <= Floors.Count; number++)
+            {
+                var floor = Floors.Generate(runSeed, number);
+                var problem = PhysicalMismatch(floor);
+                if (problem is not null)
+                {
+                    mismatches.Add($"run seed {runSeed} floor {number}: {problem}");
+                }
+            }
+        }
+
+        Assert.True(mismatches.Count == 0, $"{mismatches.Count} of 3000 floors: {string.Join("; ", mismatches.Take(5))}");
+    }
+
+    [Fact]
+    public void Each_corridor_records_its_doorway_in_the_wall_of_each_room_it_joins()
+    {
+        foreach (var floor in ManyFloors(GeneratorType.Bsp))
+        {
+            var rooms = floor.Rooms.Rooms;
+            Assert.All(floor.Rooms.Edges, edge =>
+            {
+                Assert.Contains(edge.DoorA, Openings(floor.Tiles, rooms[edge.A]));
+                Assert.Contains(edge.DoorB, Openings(floor.Tiles, rooms[edge.B]));
+            });
+        }
+    }
+
+    /// <summary>Why the floor's corridors do not match its room graph, or null if they match exactly.</summary>
+    private static string? PhysicalMismatch(FloorMap floor)
+    {
+        var networks = CorridorNetworks(floor);
+        if (networks.FirstOrDefault(rooms => rooms.Count != 2) is { } odd)
+        {
+            return $"a corridor network touches rooms [{string.Join(", ", odd)}]";
+        }
+
+        var physical = networks.Select(rooms => (rooms.Min, rooms.Max)).Order().ToList();
+        var graph = floor.Rooms.Edges.Select(edge => (edge.A, edge.B)).Order().ToList();
+        if (!physical.SequenceEqual(graph))
+        {
+            return $"corridors join {string.Join(" ", physical)} but the graph has {string.Join(" ", graph)}";
+        }
+
+        foreach (var room in floor.Rooms.Rooms)
+        {
+            var degree = floor.Rooms.Edges.Count(edge => edge.A == room.Id || edge.B == room.Id);
+            var openings = Openings(floor.Tiles, room).Count;
+            if (openings != degree)
+            {
+                return $"room {room.Id} has {openings} openings but {degree} corridors";
+            }
+        }
+
+        return null;
+    }
+
     [Theory]
     [MemberData(nameof(Generators))]
     public void The_room_graph_has_loops_at_about_15_percent_of_the_non_tree_edges_between_adjacent_rooms(GeneratorType generator)
@@ -115,6 +178,18 @@ public class FloorGenerationTests
             .Count();
 
         Assert.Equal(20, layouts);
+    }
+
+    [Fact]
+    public void Loops_go_first_where_they_shorten_the_longest_detour()
+    {
+        // Rooms 0-1-2-3-4-5 in a chain. Joining 0 and 5 saves a 5-step detour, 1 and 4 a 3-step one, 0 and 2 a 2-step one.
+        RoomPair[] chain = [new(0, 1), new(1, 2), new(2, 3), new(3, 4), new(4, 5)];
+        RoomPair[] candidates = [new(0, 2), new(1, 4), new(0, 5)];
+
+        // Once 0-5 closes the ring, 1 and 4 are still 3 apart but 0 and 2 only 2.
+        Assert.Equal([new RoomPair(0, 5), new RoomPair(1, 4)], FloorGeneration.ChooseLoops(6, chain, candidates, count: 2));
+        Assert.Equal([new RoomPair(0, 5)], FloorGeneration.ChooseLoops(6, chain, candidates, count: 1));
     }
 
     [Fact]

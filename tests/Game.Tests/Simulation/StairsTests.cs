@@ -12,7 +12,7 @@ public class StairsTests
         var snapshot = Run.Create(Seed).Snapshot();
         var floor = Floors.Generate(Seed, 1);
 
-        Assert.Equal(1, snapshot.Floor);
+        Assert.Equal(1, snapshot.FloorNumber);
         Assert.Equal(floor.Tiles, snapshot.Map);
         Assert.Equal(floor.Start, snapshot.Player.Position);
         Assert.Equal(floor.Stairs, snapshot.Stairs);
@@ -30,7 +30,7 @@ public class StairsTests
 
         var next = Floors.Generate(Seed, 2);
         var snapshot = run.Snapshot();
-        Assert.Equal(2, snapshot.Floor);
+        Assert.Equal(2, snapshot.FloorNumber);
         Assert.Equal(next.Tiles, snapshot.Map);
         Assert.Equal(next.Start, snapshot.Player.Position);
         Assert.Equal(next.Stairs, snapshot.Stairs);
@@ -75,7 +75,7 @@ public class StairsTests
 
         var snapshot = run.Snapshot();
         Assert.Null(snapshot.Stairs);
-        Assert.Equal(1, snapshot.Floor);
+        Assert.Equal(1, snapshot.FloorNumber);
         Assert.Equal(map, snapshot.Map);
         Assert.Equal([new NoStairsHere(0, run.PlayerId, new Position(1, 1))], run.Events);
         Assert.Equal(snapshot, Run.Replay(run.Record()).Snapshot());
@@ -91,7 +91,7 @@ public class StairsTests
         run.Advance(10);
 
         var after = run.Snapshot();
-        Assert.Equal(1, after.Floor);
+        Assert.Equal(1, after.FloorNumber);
         Assert.Equal(before.Map, after.Map);
         Assert.Equal(before.Player.Position, after.Player.Position);
         Assert.Equal([new NoStairsHere(5, run.PlayerId, before.Player.Position)], run.Events);
@@ -103,7 +103,7 @@ public class StairsTests
         var run = Run.Create(Seed);
         for (var floor = 1; floor < Floors.Count; floor++)
         {
-            Assert.Equal(floor, run.Snapshot().Floor);
+            Assert.Equal(floor, run.Snapshot().FloorNumber);
             Assert.Equal(Floors.Generate(Seed, floor).Tiles, run.Snapshot().Map);
             Walker.WalkTo(run, run.Snapshot().Stairs!.Value);
             run.Submit(new TakeStairsCommand(run.Snapshot().Tick, run.PlayerId));
@@ -111,14 +111,14 @@ public class StairsTests
         }
 
         var last = run.Snapshot();
-        Assert.Equal(Floors.Count, last.Floor);
+        Assert.Equal(Floors.Count, last.FloorNumber);
         Assert.Equal(Floors.Generate(Seed, Floors.Count).Tiles, last.Map);
         Assert.Null(last.Stairs);
 
         run.Submit(new TakeStairsCommand(last.Tick, run.PlayerId));
         run.Advance(1);
 
-        Assert.Equal(Floors.Count, run.Snapshot().Floor);
+        Assert.Equal(Floors.Count, run.Snapshot().FloorNumber);
         Assert.Equal(new NoStairsHere(last.Tick, run.PlayerId, last.Player.Position), run.Events[^1]);
         Assert.Equal(Floors.Count - 1, run.Events.OfType<CreatureDescended>().Count());
     }
@@ -134,7 +134,7 @@ public class StairsTests
 
         var replay = Run.Replay(run.Record());
 
-        Assert.Equal(2, replay.Snapshot().Floor);
+        Assert.Equal(2, replay.Snapshot().FloorNumber);
         Assert.Equal(run.Snapshot(), replay.Snapshot());
         Assert.Equal(run.Events, replay.Events);
     }

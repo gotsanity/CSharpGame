@@ -41,8 +41,9 @@ public sealed class Run
         var random = new GameRandom(seed);
         if (setup is null)
         {
-            _world = new World(seed, _events);
-            var start = _world.Floor!.Start;
+            var floor = Floors.Generate(seed, 1);
+            _world = new World(floor, seed, _events);
+            var start = floor.Start;
 
             // The player sets out with a lit torch, and no darkvision until species exist.
             var player = _world.AddCreature(start, PlayerSpeedFeet, carriesLitTorch: true);
@@ -193,7 +194,7 @@ public sealed class Run
         {
             Sight = _world.Sight,
             Explored = _world.SnapshotExplored(),
-            Floor = _world.FloorNumber,
+            FloorNumber = _world.FloorNumber,
             Stairs = _world.Stairs,
         };
 

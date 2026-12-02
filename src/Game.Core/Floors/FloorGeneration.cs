@@ -25,8 +25,7 @@ public static class FloorGeneration
         var random = new GameRandom(seed);
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            var layout = rooms.Build(random);
-            if (layout.Rooms.Count < 2)
+            if (rooms.Build(random) is not { Rooms.Count: >= 2 } layout)
             {
                 continue;
             }
@@ -53,40 +52,82 @@ public static class FloorGeneration
         candidates == 0 ? 0 : Math.Max(1, (candidates * LoopPercent + 50) / 100);
 
     /// <summary>
-    /// Adds loops one at a time, each time joining the adjacent pair of rooms that are currently farthest apart in
-    /// the room graph: the edge that most shortens the longest detour. Ties go to a random one of them.
+    /// Chooses up to <paramref name="count"/> loops from <paramref name="candidates"/>, one at a time, each time
+    /// taking the candidate whose rooms are currently farthest apart in the room graph: the edge that most shortens
+    /// the longest detour. Ties go to the earliest candidate.
     /// </summary>
-    private static void AddLoops(RoomLayout layout, IRoomGenerator rooms, GameRandom random)
+    /// <param name="roomCount">How many rooms there are; ids run from 0.</param>
+    /// <param name="joined">The pairs already joined, such as the spanning tree.</param>
+    /// <param name="candidates">The pairs that could be joined.</param>
+    /// <param name="count">How many loops to add.</param>
+    /// <returns>The chosen pairs, in the order chosen.</returns>
+    public static IReadOnlyList<RoomPair> ChooseLoops(
+        int roomCount, IEnumerable<RoomPair> joined, IReadOnlyList<RoomPair> candidates, int count) =>
+        ChooseLoops(roomCount, joined, candidates, count, tryJoin: _ => true);
+
+    /// <summary>
+    /// As the public overload, but each choice must also be joined by <paramref name="tryJoin"/>; a candidate with
+    /// no room for a corridor is dropped and the next best is tried.
+    /// </summary>
+    private static List<RoomPair> ChooseLoops(
+        int roomCount, IEnumerable<RoomPair> joined, IReadOnlyList<RoomPair> candidates, int count, Func<RoomPair, bool> tryJoin)
     {
-        var candidates = new List<RoomEdge>(layout.LoopCandidates);
-        Shuffle(candidates, random);
-        var count = LoopCount(candidates.Count);
-        for (var i = 0; i < count; i++)
+        var edges = joined.ToList();
+        var remaining = candidates.ToList();
+        var chosen = new List<RoomPair>();
+        while (chosen.Count < count && remaining.Count > 0)
         {
-            var distances = AllDistances(layout);
+            var distances = AllDistances(roomCount, edges);
             var best = 0;
-            for (var c = 1; c < candidates.Count; c++)
+            for (var c = 1; c < remaining.Count; c++)
             {
-                if (distances[candidates[c].A][candidates[c].B] > distances[candidates[best].A][candidates[best].B])
+                if (distances[remaining[c].A][remaining[c].B] > distances[remaining[best].A][remaining[best].B])
                 {
                     best = c;
                 }
             }
 
-            var edge = candidates[best];
-            candidates.RemoveAt(best);
-            layout.Edges.Add(edge);
-            rooms.Join(layout, edge, random);
+            var pair = remaining[best];
+            remaining.RemoveAt(best);
+            if (tryJoin(pair))
+            {
+                edges.Add(pair);
+                chosen.Add(pair);
+            }
         }
 
-        layout.LoopCandidates.Clear();
-        layout.LoopCandidates.AddRange(candidates);
+        return chosen;
+    }
+
+    /// <summary>Adds about 15% of the loop candidates as loops (<see cref="ChooseLoops(int, IEnumerable{RoomPair}, IReadOnlyList{RoomPair}, int)"/>), carving each.</summary>
+    private static void AddLoops(RoomLayout layout, IRoomGenerator rooms, GameRandom random)
+    {
+        // Shuffled, so ties between equally long detours go to a random one.
+        var candidates = new List<RoomPair>(layout.LoopCandidates);
+        Shuffle(candidates, random);
+        var chosen = ChooseLoops(
+            layout.Rooms.Count,
+            layout.Edges.Select(edge => edge.Pair),
+            candidates,
+            LoopCount(candidates.Count),
+            tryJoin: pair =>
+            {
+                if (rooms.Join(layout, pair, random) is not { } edge)
+                {
+                    return false;
+                }
+
+                layout.Edges.Add(edge);
+                return true;
+            });
+
+        layout.LoopCandidates.RemoveAll(chosen.Contains);
     }
 
     /// <summary>A pair of rooms at the greatest room-graph distance; a random one of them if several tie, either way round.</summary>
     private static (int Start, int Stairs) FarthestApart(RoomLayout layout, GameRandom random)
     {
-        var distances = AllDistances(layout);
+        var distances = AllDistances(layout.Rooms.Count, layout.Edges.Select(edge => edge.Pair));
         var farthest = new List<(int, int)>();
         var longest = -1;
         for (var a = 0; a < layout.Rooms.Count; a++)
@@ -111,16 +152,15 @@ public static class FloorGeneration
     }
 
     /// <summary>Room-graph distances between every pair of rooms, by breadth-first search; unreachable is int.MaxValue.</summary>
-    private static int[][] AllDistances(RoomLayout layout)
+    private static int[][] AllDistances(int count, IEnumerable<RoomPair> edges)
     {
-        var count = layout.Rooms.Count;
         var neighbours = new List<int>[count];
         for (var i = 0; i < count; i++)
         {
             neighbours[i] = [];
         }
 
-        foreach (var edge in layout.Edges)
+        foreach (var edge in edges)
         {
             neighbours[edge.A].Add(edge.B);
             neighbours[edge.B].Add(edge.A);

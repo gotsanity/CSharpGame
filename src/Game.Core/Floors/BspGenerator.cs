@@ -5,9 +5,10 @@ namespace Game.Core;
 /// every split with one corridor between rooms whose leaves touch. The result is a tree (design section 7).
 /// </summary>
 /// <remarks>
-/// Each room sits at least two tiles inside its leaf, so the leaf's outer ring is free of walls. Every corridor
-/// runs only through the leaves of the two rooms it joins, crossing their shared border, so it never cuts
-/// through a third room.
+/// Each room sits at least two tiles inside its leaf, so between the facing walls of rooms in touching leaves
+/// there are always at least two free tiles. A corridor leaves each room through a doorway in the wall that faces
+/// the other room and keeps to the strip between those two walls, routed around the rooms and corridors already
+/// there (<see cref="RoomLayout.CanCarveCorridor"/>).
 /// </remarks>
 internal sealed class BspGenerator : IRoomGenerator
 {
@@ -23,28 +24,31 @@ internal sealed class BspGenerator : IRoomGenerator
     private const int SmallLeafWidth = 20;
     private const int SmallLeafHeight = 12;
 
-    public RoomLayout Build(GameRandom random)
+    private static readonly Direction[] Steps = [Direction.East, Direction.North, Direction.South, Direction.West];
+
+    public RoomLayout? Build(GameRandom random)
     {
         var layout = new RoomLayout(MapWidth, MapHeight);
         var root = Split(new TileRect(1, 1, MapWidth - 2, MapHeight - 2), random);
 
         foreach (var leaf in root.Leaves())
         {
-            var room = PlaceRoom(layout.Rooms.Count, leaf.Area, random);
-            layout.Rooms.Add(room);
-            layout.Carve(room.Bounds);
+            layout.AddRoom(PlaceRoom(layout.Rooms.Count, leaf.Area, random));
         }
 
-        JoinSplits(root, layout, random);
+        if (!JoinSplits(root, layout, random))
+        {
+            return null;
+        }
 
         for (var a = 0; a < layout.Rooms.Count; a++)
         {
             for (var b = a + 1; b < layout.Rooms.Count; b++)
             {
-                var edge = new RoomEdge(a, b);
-                if (Touch(layout.Rooms[a].Area, layout.Rooms[b].Area) && !layout.Edges.Contains(edge))
+                var pair = new RoomPair(a, b);
+                if (Touch(layout.Rooms[a].Area, layout.Rooms[b].Area) && !layout.Edges.Exists(edge => edge.Pair == pair))
                 {
-                    layout.LoopCandidates.Add(edge);
+                    layout.LoopCandidates.Add(pair);
                 }
             }
         }
@@ -52,21 +56,17 @@ internal sealed class BspGenerator : IRoomGenerator
         return layout;
     }
 
-    public void Join(RoomLayout layout, RoomEdge edge, GameRandom random)
+    public RoomEdge? Join(RoomLayout layout, RoomPair pair, GameRandom random)
     {
-        var (a, b) = (layout.Rooms[edge.A], layout.Rooms[edge.B]);
-        if (a.Area.Right == b.Area.X || b.Area.Right == a.Area.X)
+        var (a, b) = (layout.Rooms[pair.A], layout.Rooms[pair.B]);
+        var sideBySide = (a.Area.Right == b.Area.X || b.Area.Right == a.Area.X) && Overlaps(a.Area.Y, a.Area.Bottom, b.Area.Y, b.Area.Bottom);
+        var stacked = (a.Area.Bottom == b.Area.Y || b.Area.Bottom == a.Area.Y) && Overlaps(a.Area.X, a.Area.Right, b.Area.X, b.Area.Right);
+        if (!sideBySide && !stacked)
         {
-            JoinSideBySide(layout, a.Area.Right == b.Area.X ? (a, b) : (b, a), random);
+            throw new InvalidOperationException($"Rooms {pair} are not adjacent.");
         }
-        else if (a.Area.Bottom == b.Area.Y || b.Area.Bottom == a.Area.Y)
-        {
-            JoinStacked(layout, a.Area.Bottom == b.Area.Y ? (a, b) : (b, a), random);
-        }
-        else
-        {
-            throw new InvalidOperationException($"Rooms {edge.A} and {edge.B} are not adjacent.");
-        }
+
+        return Route(layout, a, b, new Frame(Transposed: stacked), random);
     }
 
     private static Node Split(TileRect area, GameRandom random)
@@ -133,15 +133,18 @@ internal sealed class BspGenerator : IRoomGenerator
     }
 
     /// <summary>Joins the two halves of every split with one corridor between a touching pair of their rooms.</summary>
-    private void JoinSplits(Node node, RoomLayout layout, GameRandom random)
+    /// <returns>False if some split could not be joined: no touching pair had room for a corridor.</returns>
+    private bool JoinSplits(Node node, RoomLayout layout, GameRandom random)
     {
         if (node.First is not { } first || node.Second is not { } second)
         {
-            return;
+            return true;
         }
 
-        JoinSplits(first, layout, random);
-        JoinSplits(second, layout, random);
+        if (!JoinSplits(first, layout, random) || !JoinSplits(second, layout, random))
+        {
+            return false;
+        }
 
         var firstIds = RoomIds(first, layout);
         var secondIds = RoomIds(second, layout);
@@ -149,12 +152,21 @@ internal sealed class BspGenerator : IRoomGenerator
             from a in firstIds
             from b in secondIds
             where Touch(layout.Rooms[a].Area, layout.Rooms[b].Area)
-            select new RoomEdge(Math.Min(a, b), Math.Max(a, b))).ToList();
+            select new RoomPair(a, b)).ToList();
 
-        // The two halves share the whole split line, so some pair of their leaves always touches.
-        var edge = touching[random.NextInt(0, touching.Count)];
-        layout.Edges.Add(edge);
-        Join(layout, edge, random);
+        // The two halves share the whole split line, so some pair of their leaves always touches. Try the pairs in
+        // a random order until one has room for a corridor.
+        Shuffle(touching, random);
+        foreach (var pair in touching)
+        {
+            if (Join(layout, pair, random) is { } edge)
+            {
+                layout.Edges.Add(edge);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static List<int> RoomIds(Node node, RoomLayout layout)
@@ -163,54 +175,101 @@ internal sealed class BspGenerator : IRoomGenerator
         return layout.Rooms.Where(room => areas.Contains(room.Area)).Select(room => room.Id).ToList();
     }
 
-    /// <summary>Joins <paramref name="pair"/>.Left, whose leaf's right side touches the left side of <paramref name="pair"/>.Right's leaf.</summary>
-    private static void JoinSideBySide(RoomLayout layout, (Room Left, Room Right) pair, GameRandom random)
+    /// <summary>
+    /// Routes a corridor between two rooms in touching leaves, or returns null if none fits. In the frame the rooms
+    /// sit west and east of each other: the corridor leaves the west room through a doorway in its east wall,
+    /// enters the east room through a doorway in its west wall, and in between keeps to the strip between those
+    /// two walls. It takes the shortest route that stays clear of every other room and corridor.
+    /// </summary>
+    private static RoomEdge? Route(RoomLayout layout, Room a, Room b, Frame frame, GameRandom random)
     {
-        var (left, right) = pair;
-        var row = PickCrossing(left.Area.Y, left.Area.Bottom, right.Area.Y, right.Area.Bottom, left.Bounds.Y, left.Bounds.Bottom, right.Bounds.Y, right.Bounds.Bottom, random);
-        var start = Centre(left.Bounds);
-        var end = Centre(right.Bounds);
-        layout.CarveLine(start, start with { Y = row });
-        layout.CarveLine(start with { Y = row }, end with { Y = row });
-        layout.CarveLine(end with { Y = row }, end);
+        var (west, east) = frame.Of(a.Area).X < frame.Of(b.Area).X ? (a, b) : (b, a);
+        var westBounds = frame.Of(west.Bounds);
+        var eastBounds = frame.Of(east.Bounds);
+        var westWall = westBounds.Right;
+        var eastWall = eastBounds.X - 1;
+        var top = Math.Min(westBounds.Y, eastBounds.Y);
+        var strip = new TileRect(westWall + 1, top, eastWall - westWall - 1, Math.Max(westBounds.Bottom, eastBounds.Bottom) - top);
+
+        bool Open(Position position) => strip.Contains(position) && layout.CanCarveCorridor(frame.ToWorld(position));
+
+        // Breadth-first from just outside every usable west doorway, in a random order so routes vary.
+        var cameFrom = new Dictionary<Position, Position?>();
+        var frontier = new Queue<Position>();
+        var rows = Enumerable.Range(westBounds.Y, westBounds.Height).ToList();
+        Shuffle(rows, random);
+        foreach (var row in rows)
+        {
+            var outside = new Position(westWall + 1, row);
+            if (layout.CanCarveDoorway(west, frame.ToWorld(outside with { X = westWall })) && Open(outside))
+            {
+                cameFrom[outside] = null;
+                frontier.Enqueue(outside);
+            }
+        }
+
+        while (frontier.TryDequeue(out var position))
+        {
+            var eastDoor = position with { X = eastWall };
+            if (position.X == eastWall - 1
+                && position.Y >= eastBounds.Y && position.Y < eastBounds.Bottom
+                && layout.CanCarveDoorway(east, frame.ToWorld(eastDoor)))
+            {
+                // Walk back to the west doorway: east doorway first, west doorway last.
+                var tiles = new List<Position> { eastDoor };
+                for (Position? at = position; at is { } step; at = cameFrom[step])
+                {
+                    tiles.Add(step);
+                }
+
+                tiles.Add(tiles[^1] with { X = westWall });
+                var world = tiles.Select(frame.ToWorld).ToList();
+                layout.CarveCorridor(world);
+                var (westDoorway, eastDoorway) = (world[^1], world[0]);
+                return west.Id < east.Id
+                    ? new RoomEdge(west.Id, east.Id, westDoorway, eastDoorway)
+                    : new RoomEdge(east.Id, west.Id, eastDoorway, westDoorway);
+            }
+
+            foreach (var direction in Steps)
+            {
+                var next = position.Step(direction);
+                if (!cameFrom.ContainsKey(next) && Open(next))
+                {
+                    cameFrom[next] = position;
+                    frontier.Enqueue(next);
+                }
+            }
+        }
+
+        return null;
     }
 
-    /// <summary>Joins <paramref name="pair"/>.Top, whose leaf's bottom touches the top of <paramref name="pair"/>.Bottom's leaf.</summary>
-    private static void JoinStacked(RoomLayout layout, (Room Top, Room Bottom) pair, GameRandom random)
+    private static bool Overlaps(int start1, int end1, int start2, int end2) => Math.Min(end1, end2) > Math.Max(start1, start2);
+
+    /// <summary>Whether two leaves share a stretch of border at least one tile long.</summary>
+    private static bool Touch(TileRect a, TileRect b) =>
+        ((a.Right == b.X || b.Right == a.X) && Overlaps(a.Y, a.Bottom, b.Y, b.Bottom))
+        || ((a.Bottom == b.Y || b.Bottom == a.Y) && Overlaps(a.X, a.Right, b.X, b.Right));
+
+    private static void Shuffle<T>(List<T> items, GameRandom random)
     {
-        var (top, bottom) = pair;
-        var column = PickCrossing(top.Area.X, top.Area.Right, bottom.Area.X, bottom.Area.Right, top.Bounds.X, top.Bounds.Right, bottom.Bounds.X, bottom.Bounds.Right, random);
-        var start = Centre(top.Bounds);
-        var end = Centre(bottom.Bounds);
-        layout.CarveLine(start, start with { X = column });
-        layout.CarveLine(start with { X = column }, end with { X = column });
-        layout.CarveLine(end with { X = column }, end);
+        for (var i = items.Count - 1; i > 0; i--)
+        {
+            var j = random.NextInt(0, i + 1);
+            (items[i], items[j]) = (items[j], items[i]);
+        }
     }
 
     /// <summary>
-    /// Where a corridor crosses the border between two leaves, as a row (or column) both leaves span. Where the
-    /// rooms themselves overlap along the border, the crossing is in that overlap, so the corridor runs straight.
+    /// The frame a corridor is routed in, so one routine serves both axes: rooms side by side are routed as they
+    /// are, and rooms stacked north to south are routed with x and y swapped, which puts them west and east.
     /// </summary>
-    private static int PickCrossing(
-        int leafStart1, int leafEnd1, int leafStart2, int leafEnd2,
-        int roomStart1, int roomEnd1, int roomStart2, int roomEnd2,
-        GameRandom random)
+    private readonly record struct Frame(bool Transposed)
     {
-        var roomStart = Math.Max(roomStart1, roomStart2);
-        var roomEnd = Math.Min(roomEnd1, roomEnd2);
-        return roomStart < roomEnd
-            ? random.NextInt(roomStart, roomEnd)
-            : random.NextInt(Math.Max(leafStart1, leafStart2), Math.Min(leafEnd1, leafEnd2));
-    }
+        public TileRect Of(TileRect rect) => Transposed ? new TileRect(rect.Y, rect.X, rect.Height, rect.Width) : rect;
 
-    private static Position Centre(TileRect rect) => new(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
-
-    /// <summary>Whether two leaves share a stretch of border at least one tile long.</summary>
-    private static bool Touch(TileRect a, TileRect b)
-    {
-        var sideBySide = (a.Right == b.X || b.Right == a.X) && Math.Min(a.Bottom, b.Bottom) > Math.Max(a.Y, b.Y);
-        var stacked = (a.Bottom == b.Y || b.Bottom == a.Y) && Math.Min(a.Right, b.Right) > Math.Max(a.X, b.X);
-        return sideBySide || stacked;
+        public Position ToWorld(Position position) => Transposed ? new Position(position.Y, position.X) : position;
     }
 
     /// <summary>A node of the split tree: a leaf when it has no children.</summary>

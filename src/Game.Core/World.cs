@@ -11,47 +11,40 @@ internal sealed class World
     // Kept in id order, so every per-tick pass over creatures runs in a stable order (ADR-0003).
     private readonly List<Creature> _creatures = [];
     private readonly List<GameEvent> _events;
-    private readonly ulong? _runSeed;
+    // Exactly one of these is set: the world stands either on a hand-built floor or on a generated one.
+    private readonly TileMap? _handBuiltMap;
+    private GeneratedFloor? _generated;
     private bool[] _explored;
     private Creature? _viewer;
 
     /// <summary>A world on a hand-built floor. It has no stairs, so the run stays on it.</summary>
     public World(TileMap map, List<GameEvent> events)
-        : this(map, floor: null, runSeed: null, events)
+        : this(events, map)
     {
+        _handBuiltMap = map;
     }
 
-    /// <summary>A world on generated floor 1 of the run with seed <paramref name="runSeed"/>.</summary>
-    public World(ulong runSeed, List<GameEvent> events)
-        : this(Floors.Generate(runSeed, 1), runSeed, events)
+    /// <summary>A world on <paramref name="floor"/>, generated for the run with seed <paramref name="runSeed"/>.</summary>
+    public World(FloorMap floor, ulong runSeed, List<GameEvent> events)
+        : this(events, floor.Tiles)
     {
+        _generated = new GeneratedFloor(floor, runSeed);
     }
 
-    private World(FloorMap floor, ulong runSeed, List<GameEvent> events)
-        : this(floor.Tiles, floor, runSeed, events)
-    {
-    }
-
-    private World(TileMap map, FloorMap? floor, ulong? runSeed, List<GameEvent> events)
+    private World(List<GameEvent> events, TileMap map)
     {
         _events = events;
-        _runSeed = runSeed;
-        Floor = floor;
-        Map = map;
         _explored = new bool[map.Width * map.Height];
         Sight = Unseen(map);
     }
 
-    public TileMap Map { get; private set; }
-
-    /// <summary>The generated floor the world is on, or null on a hand-built one.</summary>
-    public FloorMap? Floor { get; private set; }
+    public TileMap Map => _generated?.Floor.Tiles ?? _handBuiltMap ?? throw new InvalidOperationException("The world has no floor.");
 
     /// <summary>The number of the floor the world is on; a hand-built floor counts as floor 1.</summary>
-    public int FloorNumber => Floor?.Number ?? 1;
+    public int FloorNumber => _generated?.Floor.Number ?? 1;
 
     /// <summary>Where the stairs down are, or null on the last floor or a hand-built one, which have none.</summary>
-    public Position? Stairs => Floor is { } floor && floor.Number < Floors.Count ? floor.Stairs : null;
+    public Position? Stairs => _generated is { Floor: var floor } && floor.Number < Floors.Count ? floor.Stairs : null;
 
     public bool Paused { get; private set; }
 
@@ -98,15 +91,14 @@ internal sealed class World
     public void TakeStairs(CreatureId id, long tick)
     {
         var creature = Creature(id);
-        if (creature.Position != Stairs || _runSeed is not { } runSeed)
+        if (creature.Position != Stairs || _generated is not { } current)
         {
             _events.Add(new NoStairsHere(tick, id, creature.Position));
             return;
         }
 
-        var next = Floors.Generate(runSeed, FloorNumber + 1);
-        Floor = next;
-        Map = next.Tiles;
+        var next = Floors.Generate(current.RunSeed, current.Floor.Number + 1);
+        _generated = current with { Floor = next };
         _explored = new bool[Map.Width * Map.Height];
         Sight = Unseen(Map);
         creature.PlaceAt(next.Start);
@@ -145,6 +137,9 @@ internal sealed class World
     public ValueList<CreatureSnapshot> SnapshotCreatures() => new(_creatures.Select(c => c.Snapshot()));
 
     public ExploredMap SnapshotExplored() => new(Map.Width, Map.Height, ImmutableArray.Create(_explored));
+
+    /// <summary>The generated floor underfoot, and the run seed the floors below are generated from.</summary>
+    private sealed record GeneratedFloor(FloorMap Floor, ulong RunSeed);
 
     private static Sight Unseen(TileMap map) =>
         new(map.Width, map.Height, ImmutableArray.Create(new byte[map.Width * map.Height]));

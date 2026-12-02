@@ -198,6 +198,6 @@ internal sealed class GameWindow : Window
         var state = snapshot.Paused ? "PAUSED" : "      ";
         var torchSeconds = (snapshot.Player.TorchTicksLeft + Run.TicksPerSecond - 1) / Run.TicksPerSecond;
         var torch = torchSeconds > 0 ? $"Torch {torchSeconds / 60:00}:{torchSeconds % 60:00}" : "No light   ";
-        return $" Seed {snapshot.Seed} │ Floor {snapshot.Floor}/{Floors.Count} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
+        return $" Seed {snapshot.Seed} │ Floor {snapshot.FloorNumber}/{Floors.Count} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
     }
 }

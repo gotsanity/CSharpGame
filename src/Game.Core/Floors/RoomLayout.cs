@@ -4,9 +4,18 @@ namespace Game.Core;
 /// A room-based generator's work in progress: a grid being carved, its rooms, the corridors joining them, and
 /// the pairs of adjacent rooms that could be joined to make loops.
 /// </summary>
+/// <remarks>
+/// The layout keeps the room graph truthful: corridors are carved only where <see cref="CanCarveCorridor"/>
+/// allows, so a corridor never touches a third room's floor or another corridor, even diagonally. Each
+/// corridor's tiles therefore join exactly the two rooms of its edge, through one doorway in each room's wall.
+/// </remarks>
 internal sealed class RoomLayout
 {
     private readonly Tile[] _tiles;
+
+    // Tiles a corridor may not run through: every room's floor and wall ring. Doorways are the one exception.
+    private readonly bool[] _rooms;
+    private readonly bool[] _corridors;
 
     public RoomLayout(int width, int height)
     {
@@ -14,6 +23,8 @@ internal sealed class RoomLayout
         Height = height;
         _tiles = new Tile[width * height];
         Array.Fill(_tiles, Tile.Wall);
+        _rooms = new bool[width * height];
+        _corridors = new bool[width * height];
     }
 
     public int Width { get; }
@@ -27,59 +38,103 @@ internal sealed class RoomLayout
     public List<RoomEdge> Edges { get; } = [];
 
     /// <summary>Pairs of adjacent rooms not yet joined, from which loops are chosen. In a stable order.</summary>
-    public List<RoomEdge> LoopCandidates { get; } = [];
+    public List<RoomPair> LoopCandidates { get; } = [];
 
-    public void Carve(Position position)
+    /// <summary>Adds a room and carves its floor. Its walls stay solid until corridors put doorways in them.</summary>
+    public void AddRoom(Room room)
     {
-        if (position.X <= 0 || position.Y <= 0 || position.X >= Width - 1 || position.Y >= Height - 1)
+        if (room.Id != Rooms.Count)
         {
-            throw new InvalidOperationException($"Carving {position} would break the outer wall.");
+            throw new ArgumentException("Rooms are added in id order.", nameof(room));
         }
 
-        _tiles[position.Y * Width + position.X] = Tile.Floor;
-    }
-
-    public void Carve(TileRect rect)
-    {
-        for (var y = rect.Y; y < rect.Bottom; y++)
+        Rooms.Add(room);
+        var bounds = room.Bounds;
+        for (var y = bounds.Y - 1; y <= bounds.Bottom; y++)
         {
-            for (var x = rect.X; x < rect.Right; x++)
+            for (var x = bounds.X - 1; x <= bounds.Right; x++)
             {
-                Carve(new Position(x, y));
+                var position = new Position(x, y);
+                CheckInside(position);
+                _rooms[Index(position)] = true;
+                if (bounds.Contains(position))
+                {
+                    _tiles[Index(position)] = Tile.Floor;
+                }
             }
         }
     }
 
-    /// <summary>Carves a straight run from <paramref name="from"/> to <paramref name="to"/>, which share a row or a column.</summary>
-    public void CarveLine(Position from, Position to)
+    /// <summary>
+    /// Whether a corridor may run through <paramref name="position"/>: inside the outer wall, clear of every room
+    /// and its walls, and with no other corridor on it or any of the eight tiles around it.
+    /// </summary>
+    public bool CanCarveCorridor(Position position) =>
+        IsInside(position) && !_rooms[Index(position)] && IsClearOfCorridors(position);
+
+    /// <summary>Whether a doorway may go in <paramref name="room"/>'s wall at <paramref name="position"/>.</summary>
+    public bool CanCarveDoorway(Room room, Position position)
     {
-        var dx = Math.Sign(to.X - from.X);
-        var dy = Math.Sign(to.Y - from.Y);
-        if (dx != 0 && dy != 0)
-        {
-            throw new ArgumentException("A line must be straight.", nameof(to));
-        }
+        var bounds = room.Bounds;
+        var onSide = (position.X == bounds.X - 1 || position.X == bounds.Right) && position.Y >= bounds.Y && position.Y < bounds.Bottom;
+        var onEnd = (position.Y == bounds.Y - 1 || position.Y == bounds.Bottom) && position.X >= bounds.X && position.X < bounds.Right;
+        return (onSide || onEnd) && IsClearOfCorridors(position);
+    }
 
-        for (var position = from; position != to; position = new Position(position.X + dx, position.Y + dy))
+    /// <summary>Carves a corridor: its tiles, doorways included. The caller has checked every tile may be carved.</summary>
+    public void CarveCorridor(IEnumerable<Position> tiles)
+    {
+        foreach (var position in tiles)
         {
-            Carve(position);
+            CheckInside(position);
+            _tiles[Index(position)] = Tile.Floor;
+            _corridors[Index(position)] = true;
         }
-
-        Carve(to);
     }
 
     public TileMap ToTileMap() => TileMap.FromTiles(Width, Height, _tiles);
+
+    private bool IsClearOfCorridors(Position position)
+    {
+        for (var dy = -1; dy <= 1; dy++)
+        {
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                var near = new Position(position.X + dx, position.Y + dy);
+                if (IsInside(near) && _corridors[Index(near)])
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Inside the outer ring of wall, which is never carved.</summary>
+    private bool IsInside(Position position) =>
+        position.X > 0 && position.Y > 0 && position.X < Width - 1 && position.Y < Height - 1;
+
+    private void CheckInside(Position position)
+    {
+        if (!IsInside(position))
+        {
+            throw new InvalidOperationException($"{position} is on or beyond the outer wall.");
+        }
+    }
+
+    private int Index(Position position) => position.Y * Width + position.X;
 }
 
 /// <summary>A floor generator that lays out rooms joined in a tree (BSP now; MST later), for the shared loop and placement steps.</summary>
 internal interface IRoomGenerator
 {
     /// <summary>
-    /// Lays out rooms and carves them, joined by corridors along a spanning tree, and lists the other pairs of
-    /// adjacent rooms as loop candidates.
+    /// Lays out rooms joined by corridors along a spanning tree, and lists the other pairs of adjacent rooms as
+    /// loop candidates. Null if the rooms could not all be joined, so the floor must be laid out again.
     /// </summary>
-    RoomLayout Build(GameRandom random);
+    RoomLayout? Build(GameRandom random);
 
-    /// <summary>Carves a corridor joining the two rooms of a loop candidate.</summary>
-    void Join(RoomLayout layout, RoomEdge edge, GameRandom random);
+    /// <summary>Carves a corridor joining a loop candidate's rooms: the new edge, or null if no corridor fits.</summary>
+    RoomEdge? Join(RoomLayout layout, RoomPair pair, GameRandom random);
 }
