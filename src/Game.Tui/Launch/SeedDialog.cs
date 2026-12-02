@@ -7,6 +7,9 @@ namespace Game.Tui.Launch;
 /// <summary>Asks for a seed at launch: type one, or leave it blank for a random seed.</summary>
 internal static class SeedDialog
 {
+    /// <summary>Index of the Credits button among the dialog's buttons (Quit, Credits, Start).</summary>
+    private const int CreditsButton = 1;
+
     /// <returns>The chosen seed, or null if the player quit.</returns>
     public static ulong? Ask(IApplication app)
     {
@@ -21,10 +24,18 @@ internal static class SeedDialog
                 field,
                 new Label { Text = error, X = 1, Y = 3 });
             dialog.AddButton(new Button { Text = "Quit" });
+            dialog.AddButton(new Button { Text = "Credits" });
             dialog.AddButton(new Button { Text = "Start" });
             field.SetFocus();
 
             app.Run(dialog);
+
+            if (dialog.Result == CreditsButton)
+            {
+                text = field.Text ?? "";
+                CreditsDialog.Show(app);
+                continue;
+            }
 
             if (dialog.Canceled)
             {
