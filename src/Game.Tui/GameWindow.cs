@@ -50,8 +50,8 @@ internal sealed class GameWindow : Window
         _status = new Label { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(), Text = StatusText(snapshot) };
         Add(_prose, _map, _status);
 
-        app.Keyboard.KeyDown += OnKey;
-        app.Keyboard.KeyUp += OnKey;
+        app.Keyboard.KeyDown += OnKeyDown;
+        app.Keyboard.KeyUp += OnKeyUp;
         HasFocusChanged += (_, e) =>
         {
             if (!e.NewValue)
@@ -73,8 +73,8 @@ internal sealed class GameWindow : Window
     {
         if (disposing)
         {
-            _app.Keyboard.KeyDown -= OnKey;
-            _app.Keyboard.KeyUp -= OnKey;
+            _app.Keyboard.KeyDown -= OnKeyDown;
+            _app.Keyboard.KeyUp -= OnKeyUp;
             if (_frameTimer is not null)
             {
                 _app.RemoveTimeout(_frameTimer);
@@ -84,9 +84,14 @@ internal sealed class GameWindow : Window
         base.Dispose(disposing);
     }
 
-    private void OnKey(object? sender, Key key)
+    private void OnKeyDown(object? sender, Key key) => OnKey(key, released: false);
+
+    // A driver may leave a key-up event's EventType at Press; it is a release all the same.
+    private void OnKeyUp(object? sender, Key key) => OnKey(key, released: true);
+
+    private void OnKey(Key key, bool released)
     {
-        if (KeyMapping.ToKeyInput(key) is not { } input)
+        if (KeyMapping.ToKeyInput(key, released) is not { } input)
         {
             return;
         }

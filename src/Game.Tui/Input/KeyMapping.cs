@@ -15,10 +15,15 @@ internal static class KeyMapping
             ? null
             : kitty.IsSupported && kitty.Flags.HasFlag(KittyKeyboardFlags.ReportEventTypes);
 
-    public static KeyInput? ToKeyInput(Key key)
+    /// <param name="key">The key event.</param>
+    /// <param name="released">
+    /// True when the event came from a key-up handler: a release, whatever <see cref="Key.EventType"/> says.
+    /// </param>
+    public static KeyInput? ToKeyInput(Key key, bool released = false)
     {
         var transition = key.EventType switch
         {
+            _ when released => KeyTransition.Up,
             KeyEventType.Release => KeyTransition.Up,
             KeyEventType.Repeat => KeyTransition.Repeat,
             _ => KeyTransition.Down,
@@ -28,7 +33,7 @@ internal static class KeyMapping
         // movement key. Ctrl or Alt chords are otherwise not game keys.
         if (transition == KeyTransition.Up)
         {
-            key = key.NoCtrl.NoAlt;
+            key = key.NoCtrl.NoAlt.NoShift;
         }
         else if (key.IsCtrl || key.IsAlt)
         {

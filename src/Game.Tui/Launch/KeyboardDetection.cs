@@ -13,6 +13,7 @@ namespace Game.Tui.Launch;
 internal static class KeyboardDetection
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan MessageDelay = TimeSpan.FromMilliseconds(150);
 
     /// <returns>True for chord mode, false for fallback mode.</returns>
     public static bool Chorded(IApplication app)
@@ -25,8 +26,10 @@ internal static class KeyboardDetection
 
         bool? decided = null;
         var closed = false;
-        using var waiting = new Dialog { Title = "Starting" };
-        waiting.Add(new Label { Text = "Detecting keyboard…", X = Pos.Center(), Y = Pos.Center() });
+
+        // A blank screen while waiting; the message only appears if the wait is noticeable, so a quick answer
+        // does not flash a dialog.
+        using var waiting = new Runnable { Width = Dim.Fill(), Height = Dim.Fill() };
         app.AddTimeout(PollInterval, () =>
         {
             if (closed)
@@ -37,6 +40,11 @@ internal static class KeyboardDetection
             decided = Decide();
             if (decided is null)
             {
+                if (waited.Elapsed >= MessageDelay && waiting.SubViews.Count == 0)
+                {
+                    waiting.Add(new Label { Text = "Detecting keyboard…", X = Pos.Center(), Y = Pos.Center() });
+                }
+
                 return true;
             }
 

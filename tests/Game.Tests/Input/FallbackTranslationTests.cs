@@ -117,6 +117,31 @@ public class FallbackTranslationTests
     }
 
     [Fact]
+    public void After_the_switch_only_the_held_move_key_or_one_that_changes_the_heading_stops_the_move()
+    {
+        var translator = Fallback();
+        translator.Translate(KeyInput.Down('D'), tick: 0);
+
+        // The release that proves releases are reported is of a key never seen going down.
+        Assert.Empty(translator.Translate(KeyInput.Up('W'), tick: 1).Commands);
+        Assert.Empty(translator.Translate(KeyInput.Up('K'), tick: 2).Commands);
+        Assert.Empty(translator.Update(tick: 30));
+        Assert.Equal([new MoveCommand(31, Player, Direction.NorthEast)], translator.Translate(KeyInput.Down('W'), tick: 31).Commands);
+        Assert.Equal([new MoveCommand(32, Player, Direction.North)], translator.Translate(KeyInput.Up('D'), tick: 32).Commands);
+    }
+
+    [Fact]
+    public void After_the_switch_the_held_move_key_repeating_as_presses_is_not_a_new_press()
+    {
+        var translator = Fallback();
+        translator.Translate(KeyInput.Down('D'), tick: 0);
+        translator.Translate(KeyInput.Up('K'), tick: 1);
+
+        Assert.Empty(translator.Translate(KeyInput.Down('D'), tick: 2).Commands);
+        Assert.Equal([new StopCommand(3, Player)], translator.Translate(KeyInput.Up('D'), tick: 3).Commands);
+    }
+
+    [Fact]
     public void A_move_held_when_the_mode_switches_stops_on_its_release()
     {
         var translator = Fallback();

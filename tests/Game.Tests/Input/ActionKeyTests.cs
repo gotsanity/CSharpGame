@@ -87,6 +87,7 @@ public class ActionKeyTests
 
         Assert.Equal([new OpenCloseCommand(1, Player, Direction.East)], translator.Translate(KeyInput.Down('O'), tick: 1).Commands);
 
+        translator.Translate(KeyInput.Up('O'), tick: 2);
         translator.Translate(KeyInput.Up('D'), tick: 2);
         Assert.Equal([new OpenCloseCommand(3, Player, Direction: null)], translator.Translate(KeyInput.Down('O'), tick: 3).Commands);
     }

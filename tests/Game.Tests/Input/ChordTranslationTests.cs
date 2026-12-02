@@ -131,6 +131,35 @@ public class ChordTranslationTests
     }
 
     [Fact]
+    public void An_unflagged_repeat_of_a_held_key_is_still_a_repeat()
+    {
+        // Some drivers report releases but send autorepeat as fresh presses.
+        var translator = Chorded();
+        var commands = new List<Command>();
+        foreach (var tick in new long[] { 0, 5, 6, 7, 8 })
+        {
+            commands.AddRange(translator.Translate(KeyInput.Down(' '), tick).Commands);
+            commands.AddRange(translator.Translate(KeyInput.Down('x'), tick).Commands);
+        }
+
+        Assert.Equal([new TogglePauseCommand(0), new SearchCommand(0, Player)], commands);
+
+        // Released, the next press counts again, however soon it comes.
+        translator.Translate(KeyInput.Up(' '), tick: 9);
+        Assert.Equal([new TogglePauseCommand(9)], translator.Translate(KeyInput.Down(' '), tick: 9).Commands);
+    }
+
+    [Fact]
+    public void Releasing_everything_forgets_which_keys_are_down()
+    {
+        var translator = Chorded();
+        translator.Translate(KeyInput.Down('X'), tick: 0);
+        translator.ReleaseAll(tick: 1);
+
+        Assert.Equal([new SearchCommand(2, Player)], translator.Translate(KeyInput.Down('X'), tick: 2).Commands);
+    }
+
+    [Fact]
     public void The_help_text_explains_chording()
     {
         Assert.Equal("Hold W/A/S/D to move, two at once for diagonals · Space pause", KeyBindings.Default.HelpText(chorded: true));

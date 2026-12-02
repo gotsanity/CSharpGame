@@ -38,6 +38,7 @@ public sealed class InputTranslator
     private readonly KeyBindings _bindings;
     private readonly Dictionary<KeyAction, long> _lastActionPress = [];
     private readonly HashSet<Direction> _held = [];
+    private readonly HashSet<char> _down = [];
     private Direction? _chordHeading;
     private Direction? _fallbackHeading;
     private long? _moveHeldUntil;
@@ -57,20 +58,27 @@ public sealed class InputTranslator
 
     public Translation Translate(KeyInput input, long tick)
     {
-        var switched = !Chorded && input.Transition != KeyTransition.Down;
-        if (switched)
+        if (!Chorded && input.Transition != KeyTransition.Down)
         {
             SwitchToChords();
         }
 
-        var translation = TranslateKey(input, tick);
-        if (!switched || Settle(tick) is not { } settled)
+        if (Chorded)
         {
-            return translation;
+            // Some drivers report releases but send autorepeat as fresh presses: a press of a key that is already
+            // down is a repeat.
+            var key = char.ToUpperInvariant(input.Key);
+            if (input.Transition == KeyTransition.Up)
+            {
+                _down.Remove(key);
+            }
+            else if (!_down.Add(key))
+            {
+                input = input with { Transition = KeyTransition.Repeat };
+            }
         }
 
-        // A move held in fallback mode, which no key in the held set accounts for, ends here.
-        return translation with { Commands = [.. translation.Commands, settled], Bound = true };
+        return TranslateKey(input, tick);
     }
 
     /// <summary>
@@ -95,6 +103,7 @@ public sealed class InputTranslator
     public IReadOnlyList<Command> ReleaseAll(long tick)
     {
         _held.Clear();
+        _down.Clear();
         if (!Chorded)
         {
             return _moveHeldUntil is null ? [] : ReleaseFallbackMove(tick);
@@ -120,13 +129,26 @@ public sealed class InputTranslator
         return IsFreshPress(action, input.Transition, tick) ? Act(action, tick) : Translation.Nothing;
     }
 
+    /// <summary>
+    /// Enters chord mode. A move still held from fallback mode carries over as a held key, so its own release
+    /// (or a key that changes the heading) ends it, and a release of a key never seen going down does not.
+    /// </summary>
     private void SwitchToChords()
     {
         Chorded = true;
-        _chordHeading = _moveHeldUntil is null ? null : _fallbackHeading;
+        if (_moveHeldUntil is not null && _fallbackHeading is { } heading)
+        {
+            _held.Add(heading);
+            _down.Add(_bindings.KeyFor(ToMoveAction(heading)));
+            _chordHeading = heading;
+        }
+
         _moveHeldUntil = null;
         _fallbackHeading = null;
     }
+
+    private static KeyAction ToMoveAction(Direction direction) =>
+        Enum.GetValues<KeyAction>().First(action => action.Direction() == direction);
 
     private Translation TranslateFallbackMove(Direction direction, KeyTransition transition, long tick)
     {
