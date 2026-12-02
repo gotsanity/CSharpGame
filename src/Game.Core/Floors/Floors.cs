@@ -28,5 +28,39 @@ public static class Floors
 
     /// <summary>Floor <paramref name="floorNumber"/> of the run with seed <paramref name="runSeed"/>, laid out by <paramref name="generator"/>.</summary>
     public static FloorMap Generate(ulong runSeed, int floorNumber, GeneratorType generator) =>
-        FloorGeneration.Generate(Seed(runSeed, floorNumber), floorNumber, generator);
+        FloorGeneration.Generate(Seed(runSeed, floorNumber), floorNumber, generator, HasSafeArea(runSeed, floorNumber));
+
+    /// <summary>
+    /// Whether floor <paramref name="floorNumber"/> of the run has a safe area. The whole run's schedule follows from
+    /// the run seed alone, so each floor can still be generated on its own (ADR-0003).
+    /// </summary>
+    /// <remarks>
+    /// Floor 10 never has one, so floor 9 always does, and a floor after one without always does: no two floors in
+    /// a row go without. Otherwise floor 1 has one with an even chance, and a floor after one with a safe area has
+    /// one with a 1 in 4 chance. Forced floors push the share up, so that lower chance keeps it near half the floors.
+    /// </remarks>
+    public static bool HasSafeArea(ulong runSeed, int floorNumber)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(floorNumber, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(floorNumber, Count);
+
+        // A stream of its own, apart from every floor seed, drawn once per floor whether or not the draw decides.
+        var random = new GameRandom(runSeed ^ 0x5AFE_A4EA_5AFE_A4EAUL);
+        var previous = true;
+        var current = false;
+        for (var floor = 1; floor <= floorNumber; floor++)
+        {
+            var roll = random.NextInt(0, 4);
+            current = floor switch
+            {
+                Count => false,
+                Count - 1 => true,
+                1 => roll < 2,
+                _ => !previous || roll == 0,
+            };
+            previous = current;
+        }
+
+        return current;
+    }
 }
