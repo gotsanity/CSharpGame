@@ -14,3 +14,6 @@ public sealed record CreatureMoved(long Tick, CreatureId Creature, Position From
 
 /// <summary>A creature tried to step into a tile it cannot enter. Its held move ends.</summary>
 public sealed record CreatureBlocked(long Tick, CreatureId Creature, Position At, Direction Direction) : GameEvent(Tick);
+
+/// <summary>A creature's torch burned out after its hour of world time. Its light is gone.</summary>
+public sealed record TorchBurnedOut(long Tick, CreatureId Creature) : GameEvent(Tick);

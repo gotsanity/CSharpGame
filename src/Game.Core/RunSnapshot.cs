@@ -18,6 +18,15 @@ public sealed record RunSnapshot(
     ValueList<CreatureSnapshot> Creatures)
 {
     public CreatureSnapshot Player => Creatures.Single(c => c.Id == PlayerId);
+
+    /// <summary>What the player can see right now, and in what light.</summary>
+    public required Sight Sight { get; init; }
+
+    /// <summary>Every tile of the current floor the player has seen, including tiles now out of sight.</summary>
+    public required ExploredMap Explored { get; init; }
+
+    /// <summary>The other creatures the player can see right now, in id order.</summary>
+    public IEnumerable<CreatureSnapshot> VisibleCreatures => Creatures.Where(c => c.Id != PlayerId && Sight.CanSee(c.Position));
 }
 
 /// <param name="Id">The creature's id.</param>
@@ -25,7 +34,16 @@ public sealed record RunSnapshot(
 /// <param name="SpeedFeet">Walking speed in feet per 6-second round.</param>
 /// <param name="Heading">The direction of the held move, or null when standing still.</param>
 /// <param name="MovementBudget">Progress toward the next step, in foot-ticks out of <see cref="StepCost"/>.</param>
-public sealed record CreatureSnapshot(CreatureId Id, Position Position, int SpeedFeet, Direction? Heading, int MovementBudget)
+/// <param name="DarkvisionFeet">How far its darkvision reaches, in feet; 0 for none.</param>
+/// <param name="TorchTicksLeft">World ticks of light left in its torch; 0 when it carries no lit torch.</param>
+public sealed record CreatureSnapshot(
+    CreatureId Id,
+    Position Position,
+    int SpeedFeet,
+    Direction? Heading,
+    int MovementBudget,
+    int DarkvisionFeet = 0,
+    int TorchTicksLeft = 0)
 {
     /// <summary>
     /// What one 5-ft step costs, in foot-ticks. A creature earns its speed (ft per round) every tick, and a step
