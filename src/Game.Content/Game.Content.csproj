@@ -1,8 +1,17 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    SRD-derived content: JSON schemas, loaders, validator and the behavior-script registry.
-    Intentionally empty until content loading lands (issue #4).
+    SRD-derived content: the JSON loader and validator, the behavior-script registry, and the starter data.
+    What it loads is Game.Core's content model; Game.Core never references this project (ADR-0003).
   -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Game.Core\Game.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The starter content ships as plain JSON next to the executable, so it can be edited without a rebuild. -->
+    <Content Include="Data\*.json" Link="Content\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>
