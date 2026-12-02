@@ -157,6 +157,35 @@ internal sealed class EntryReader
     public EntryReader? OptionalObject(string field) =>
         Optional(field, JsonValueKind.Object, "an object") is { } value ? Nested(field, value) : null;
 
+    /// <summary>
+    /// Readers over the objects in an optional array field, one per item, each reporting its fields as
+    /// <c>field[i].name</c>; empty when the field is absent. An item that is not an object is an error.
+    /// </summary>
+    public IReadOnlyList<EntryReader> OptionalObjects(string field)
+    {
+        if (Optional(field, JsonValueKind.Array, "a list") is not { } array)
+        {
+            return [];
+        }
+
+        var items = new List<EntryReader>();
+        var index = 0;
+        foreach (var item in array.EnumerateArray())
+        {
+            var at = $"{field}[{index++}]";
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                items.Add(Nested(at, item));
+            }
+            else
+            {
+                Error(at, "must be an object");
+            }
+        }
+
+        return items;
+    }
+
     /// <summary>Reports every field present that nothing read: usually a typo, which would otherwise be silently ignored.</summary>
     public void RejectUnknownFields()
     {

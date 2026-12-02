@@ -71,7 +71,39 @@ public sealed record MonsterDefinition(
     string ChallengeRating,
     int ExperiencePoints,
     char Glyph,
-    ValueList<BehaviorScript> Behaviors);
+    ValueList<BehaviorScript> Behaviors)
+{
+    /// <summary>The attacks in its stat block's Actions, in the order written; empty for a monster with none.</summary>
+    public ValueList<MonsterAttack> Attacks { get; init; } = new([]);
+}
+
+/// <summary>Whether an attack is made in melee, at range, or either ("Melee or Ranged Attack Roll").</summary>
+public enum AttackKind
+{
+    Melee,
+    Ranged,
+    MeleeOrRanged,
+}
+
+/// <summary>One attack action from a monster stat block, e.g. "Scimitar. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage".</summary>
+/// <param name="Name">As the stat block names it, e.g. "Scimitar".</param>
+/// <param name="AttackBonus">The attack roll's bonus as printed (ability modifier and proficiency already included).</param>
+/// <param name="ReachFeet">Melee reach in feet; 0 for an attack that is only ranged.</param>
+/// <param name="Range">Normal and long range of an attack that can be ranged; null for a melee-only attack.</param>
+/// <param name="Damage">The damage on a hit, modifier included, e.g. 1d6 + 2.</param>
+/// <param name="AdvantageDamage">Extra damage of the same type "if the attack roll had Advantage"; null for none.</param>
+public sealed record MonsterAttack(
+    string Name,
+    AttackKind Kind,
+    int AttackBonus,
+    int ReachFeet,
+    RangeFeet? Range,
+    Dice Damage,
+    DamageType DamageType,
+    Dice? AdvantageDamage)
+{
+    public bool IsMelee => Kind is AttackKind.Melee or AttackKind.MeleeOrRanged;
+}
 
 public enum DamageType
 {
