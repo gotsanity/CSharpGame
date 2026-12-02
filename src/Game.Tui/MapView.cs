@@ -6,9 +6,10 @@ using Attribute = Terminal.Gui.Drawing.Attribute;
 namespace Game.Tui;
 
 /// <summary>
-/// Draws the explored map as ASCII, centred in the view: <c>#</c> wall, <c>.</c> floor, <c>@</c> the player and
-/// each other creature in sight by its content glyph (<c>c</c> for a creature without one). Tiles in bright light are drawn bright, dim ones grey, and explored
-/// tiles out of sight dark grey; unexplored tiles stay blank.
+/// Draws the explored map as ASCII: <c>#</c> wall, <c>.</c> floor, <c>&gt;</c> stairs down, <c>@</c> the player
+/// and each other creature in sight by its content glyph (<c>c</c> for a creature without one). Tiles in bright
+/// light are drawn bright, dim ones grey, and explored tiles out of sight dark grey; unexplored tiles stay blank. A
+/// floor that fits is centred; a larger one scrolls to follow the player (<see cref="MapCamera"/>).
 /// </summary>
 internal sealed class MapView : View
 {
@@ -28,25 +29,29 @@ internal sealed class MapView : View
     protected override bool OnDrawingContent(DrawContext? context)
     {
         var map = _snapshot.Map;
-        var left = Math.Max(0, (Viewport.Width - map.Width) / 2);
-        var top = Math.Max(0, (Viewport.Height - map.Height) / 2);
+        var player = _snapshot.Player.Position;
+        var left = MapCamera.Origin(map.Width, Viewport.Width, player.X);
+        var top = MapCamera.Origin(map.Height, Viewport.Height, player.Y);
         var background = GetAttributeForRole(VisualRole.Normal).Background;
-        var creatures = _snapshot.VisibleCreatures.ToDictionary(c => c.Position, c => c.Glyph ?? 'c');
 
-        for (var y = 0; y < map.Height; y++)
+        // A lookup, not a dictionary keyed by position: two creatures may share a tile. The lowest id is drawn.
+        var creatures = _snapshot.VisibleCreatures.ToLookup(c => c.Position);
+
+        for (var row = 0; row < Viewport.Height; row++)
         {
-            for (var x = 0; x < map.Width; x++)
+            for (var column = 0; column < Viewport.Width; column++)
             {
-                var position = new Position(x, y);
-                if (!_snapshot.Explored[position] && position != _snapshot.Player.Position)
+                var position = new Position(left + column, top + row);
+                if (!map.Contains(position) || (!_snapshot.Explored[position] && position != player))
                 {
                     continue;
                 }
 
-                var isPlayer = position == _snapshot.Player.Position;
-                var isCreature = creatures.TryGetValue(position, out var creatureGlyph);
+                var isPlayer = position == player;
+                var isCreature = creatures.Contains(position);
                 var glyph = isPlayer ? '@'
-                    : isCreature ? creatureGlyph
+                    : isCreature ? creatures[position].First().Glyph ?? 'c'
+                    : position == _snapshot.Stairs ? '>'
                     : map[position] == Tile.Wall ? '#'
                     : '.';
                 var color = (isPlayer, isCreature) switch
@@ -61,7 +66,7 @@ internal sealed class MapView : View
                     },
                 };
                 SetAttribute(new Attribute(new Color(color), background));
-                AddRune(left + x, top + y, new System.Text.Rune(glyph));
+                AddRune(column, row, new System.Text.Rune(glyph));
             }
         }
 

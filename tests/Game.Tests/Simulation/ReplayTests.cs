@@ -40,9 +40,12 @@ public class ReplayTests
     public void A_record_written_out_by_hand_as_in_a_bug_report_replays()
     {
         // Seed, tick-stamped commands and the final tick are all a bug report needs (user story 100).
+        // The seed is pinned to the floor generator's output: seed 0 starts the player with at least three tiles
+        // of floor to the east. A change to the generator can move that start; if so, pick a new seed with
+        // Seeds.WithRoomToWalk(Direction.East, tiles: 3) and write it in here.
         var player = new CreatureId(1);
         var record = new RunRecord(
-            Seed: 2026,
+            Seed: 0,
             Commands: new ValueList<Command>([new MoveCommand(0, player, Direction.East), new StopCommand(25, player)]),
             FinalTick: 40);
 

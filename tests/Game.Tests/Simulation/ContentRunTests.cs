@@ -115,6 +115,22 @@ public class ContentRunTests
         Assert.Equal(a, b);
     }
 
+    [Fact]
+    public void Taking_the_stairs_leaves_the_monsters_of_the_floor_above_behind()
+    {
+        var run = Run.Create(2026, setup: null, Content);
+        Assert.Equal(2, run.Snapshot().Creatures.Count);
+        Walker.WalkTo(run, run.Snapshot().Stairs!.Value);
+
+        run.Submit(new TakeStairsCommand(run.Snapshot().Tick, run.PlayerId));
+        run.Advance(1);
+
+        var snapshot = run.Snapshot();
+        Assert.Equal(2, snapshot.FloorNumber);
+        Assert.Equal(run.PlayerId, Assert.Single(snapshot.Creatures).Id);
+        Assert.Equal(snapshot, Run.Replay(run.Record(), Content).Snapshot());
+    }
+
     private static ContentCatalog LoadStarterContent()
     {
         var result = StarterContent.Load();

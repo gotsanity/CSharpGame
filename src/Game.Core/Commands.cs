@@ -19,15 +19,35 @@ public abstract record Command(long Tick)
 }
 
 /// <summary>A command addressed to one creature.</summary>
+/// <remarks>
+/// Creatures come and go (the floor above's monsters stay behind on the stairs), so a command is accepted for any
+/// creature id the run has issued, whether or not that creature is still there. When it applies to a creature that
+/// is not there, it does nothing but emit <see cref="CommandIgnored"/>.
+/// </remarks>
 public abstract record CreatureCommand(long Tick, CreatureId Creature) : Command(Tick)
 {
     internal override void Validate(World world)
     {
-        if (!world.HasCreature(Creature))
+        if (!world.HasIssued(Creature))
         {
             throw new ArgumentException($"There is no creature {Creature}.", "command");
         }
     }
+
+    internal sealed override void ApplyTo(World world)
+    {
+        if (world.TryCreature(Creature) is { } creature)
+        {
+            ApplyTo(world, creature);
+        }
+        else
+        {
+            world.Ignore(this);
+        }
+    }
+
+    /// <summary>Applies this command to its creature, which is known to be in the world. Must not throw.</summary>
+    internal abstract void ApplyTo(World world, Creature creature);
 }
 
 /// <summary>Start moving in a direction and keep moving, at the creature's speed, until stopped.</summary>
@@ -43,13 +63,22 @@ public sealed record MoveCommand(long Tick, CreatureId Creature, Direction Direc
         base.Validate(world);
     }
 
-    internal override void ApplyTo(World world) => world.Creature(Creature).Heading = Direction;
+    internal override void ApplyTo(World world, Creature creature) => creature.Heading = Direction;
 }
 
 /// <summary>Stop a held move.</summary>
 public sealed record StopCommand(long Tick, CreatureId Creature) : CreatureCommand(Tick, Creature)
 {
-    internal override void ApplyTo(World world) => world.Creature(Creature).Heading = null;
+    internal override void ApplyTo(World world, Creature creature) => creature.Heading = null;
+}
+
+/// <summary>
+/// Take the stairs down. Standing on them, the creature arrives at the start of the next floor; anywhere else,
+/// or on the last floor, nothing happens but a <see cref="NoStairsHere"/> event.
+/// </summary>
+public sealed record TakeStairsCommand(long Tick, CreatureId Creature) : CreatureCommand(Tick, Creature)
+{
+    internal override void ApplyTo(World world, Creature creature) => world.TakeStairs(creature, Tick);
 }
 
 /// <summary>Freeze the world if it is running, or resume it if it is paused.</summary>

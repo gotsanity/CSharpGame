@@ -11,18 +11,41 @@ internal sealed class World
     // Kept in id order, so every per-tick pass over creatures runs in a stable order (ADR-0003).
     private readonly List<Creature> _creatures = [];
     private readonly List<GameEvent> _events;
-    private readonly bool[] _explored;
+    // Exactly one of these is set: the world stands either on a hand-built floor or on a generated one.
+    private readonly TileMap? _handBuiltMap;
+    private GeneratedFloor? _generated;
+    private bool[] _explored;
     private Creature? _viewer;
+    private int _lastId;
 
+    /// <summary>A world on a hand-built floor. It has no stairs, so the run stays on it.</summary>
     public World(TileMap map, List<GameEvent> events)
+        : this(events, map)
     {
-        Map = map;
-        _events = events;
-        _explored = new bool[map.Width * map.Height];
-        Sight = new Sight(map.Width, map.Height, ImmutableArray.Create(new byte[map.Width * map.Height]));
+        _handBuiltMap = map;
     }
 
-    public TileMap Map { get; }
+    /// <summary>A world on <paramref name="floor"/>, generated for the run with seed <paramref name="runSeed"/>.</summary>
+    public World(FloorMap floor, ulong runSeed, List<GameEvent> events)
+        : this(events, floor.Tiles)
+    {
+        _generated = new GeneratedFloor(floor, runSeed);
+    }
+
+    private World(List<GameEvent> events, TileMap map)
+    {
+        _events = events;
+        _explored = new bool[map.Width * map.Height];
+        Sight = Unseen(map);
+    }
+
+    public TileMap Map => _generated?.Floor.Tiles ?? _handBuiltMap ?? throw new InvalidOperationException("The world has no floor.");
+
+    /// <summary>The number of the floor the world is on; a hand-built floor counts as floor 1.</summary>
+    public int FloorNumber => _generated?.Floor.Number ?? 1;
+
+    /// <summary>Where the stairs down are, or null on the last floor or a hand-built one, which have none.</summary>
+    public Position? Stairs => _generated is { Floor: var floor } && floor.Number < Floors.Count ? floor.Stairs : null;
 
     public bool Paused { get; private set; }
 
@@ -34,7 +57,7 @@ internal sealed class World
     public Creature AddCreature(
         Position position, int speedFeet, int darkvisionFeet = 0, bool carriesLitTorch = false, MonsterDefinition? monster = null)
     {
-        var creature = new Creature(new CreatureId(_creatures.Count + 1), position, speedFeet, darkvisionFeet, carriesLitTorch, monster);
+        var creature = new Creature(new CreatureId(++_lastId), position, speedFeet, darkvisionFeet, carriesLitTorch, monster);
         _creatures.Add(creature);
         UpdateVision();
         return creature;
@@ -47,18 +70,56 @@ internal sealed class World
         UpdateVision();
     }
 
-    public bool HasCreature(CreatureId id) => FindCreature(id) is not null;
+    /// <summary>Whether <paramref name="id"/> has ever been given to a creature, whether or not it is still here.</summary>
+    public bool HasIssued(CreatureId id) => id.Value >= 1 && id.Value <= _lastId;
+
+    /// <summary>The creature with this id, or null if it is not in the world (left on another floor, say).</summary>
+    public Creature? TryCreature(CreatureId id) => FindCreature(id);
+
+    /// <summary>Records that <paramref name="command"/> did nothing because its creature is not in the world.</summary>
+    public void Ignore(CreatureCommand command) =>
+        _events.Add(new CommandIgnored(
+            command.Tick,
+            command.Creature,
+            HasIssued(command.Creature) ? IgnoredBecause.CreatureGone : IgnoredBecause.CreatureNotYetPresent));
 
     public bool IsOccupied(Position position) => _creatures.Exists(c => c.Position == position);
 
-    /// <summary>The creature with this id. Commands are validated on submit, so the id is known to exist.</summary>
+    /// <summary>The creature with this id, which the caller knows is here (the player always is).</summary>
     public Creature Creature(CreatureId id) =>
-        FindCreature(id) ?? throw new InvalidOperationException($"No creature {id}; commands must be validated on submit.");
+        FindCreature(id) ?? throw new InvalidOperationException($"No creature {id} in the world.");
 
     public void TogglePause(long tick)
     {
         Paused = !Paused;
         _events.Add(Paused ? new WorldPaused(tick) : new WorldResumed(tick));
+    }
+
+    /// <summary>
+    /// Takes <paramref name="creature"/> down to the start of the next floor if it stands on the stairs; otherwise
+    /// says there are no stairs here. The world moves to the new floor with it, leaving the other creatures behind:
+    /// a fresh explored map, and sight recomputed at once.
+    /// </summary>
+    public void TakeStairs(Creature creature, long tick)
+    {
+        var id = creature.Id;
+        // Only the player changes floors for now: a monster on the stairs stays on its floor.
+        if (creature.Position != Stairs || creature != _viewer || _generated is not { } current)
+        {
+            _events.Add(new NoStairsHere(tick, id, creature.Position));
+            return;
+        }
+
+        var next = Floors.Generate(current.RunSeed, current.Floor.Number + 1);
+        _generated = current with { Floor = next };
+
+        // Monsters belong to their floor: those of the floor above stay there. Ids are never reused.
+        _creatures.RemoveAll(other => other != creature);
+        _explored = new bool[Map.Width * Map.Height];
+        Sight = Unseen(Map);
+        creature.PlaceAt(next.Start);
+        UpdateVision();
+        _events.Add(new CreatureDescended(tick, id, next.Number, next.Start));
     }
 
     /// <summary>Moves the world on by one tick, unless it is paused.</summary>
@@ -92,6 +153,12 @@ internal sealed class World
     public ValueList<CreatureSnapshot> SnapshotCreatures() => new(_creatures.Select(c => c.Snapshot()));
 
     public ExploredMap SnapshotExplored() => new(Map.Width, Map.Height, ImmutableArray.Create(_explored));
+
+    /// <summary>The generated floor underfoot, and the run seed the floors below are generated from.</summary>
+    private sealed record GeneratedFloor(FloorMap Floor, ulong RunSeed);
+
+    private static Sight Unseen(TileMap map) =>
+        new(map.Width, map.Height, ImmutableArray.Create(new byte[map.Width * map.Height]));
 
     private void UpdateVision()
     {

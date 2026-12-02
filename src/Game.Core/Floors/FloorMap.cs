@@ -1,0 +1,68 @@
+namespace Game.Core;
+
+/// <summary>Which algorithm lays out a floor. MST rooms (#7) and cellular-automata caves (#8) join BSP here.</summary>
+public enum GeneratorType
+{
+    /// <summary>Binary space partitioning: rooms in the leaves of a recursive split, joined along the split tree.</summary>
+    Bsp,
+}
+
+/// <summary>A generated floor: the tile grid, the room graph, and where the player starts and the stairs down are.</summary>
+/// <param name="Number">The floor number, 1 at the top.</param>
+/// <param name="Generator">The algorithm that laid it out.</param>
+/// <param name="Tiles">The tile grid.</param>
+/// <param name="Rooms">The rooms and the corridors joining them.</param>
+/// <param name="StartRoom">The id of the room the player starts in.</param>
+/// <param name="StairsRoom">The id of the room holding the stairs down.</param>
+/// <param name="Start">The tile the player starts on.</param>
+/// <param name="Stairs">The tile of the stairs down.</param>
+public sealed record FloorMap(
+    int Number,
+    GeneratorType Generator,
+    TileMap Tiles,
+    RoomGraph Rooms,
+    int StartRoom,
+    int StairsRoom,
+    Position Start,
+    Position Stairs);
+
+/// <summary>The rooms of a floor and the corridors between them. Room ids are indexes into <see cref="Rooms"/>.</summary>
+public sealed record RoomGraph(ValueList<Room> Rooms, ValueList<RoomEdge> Edges);
+
+/// <param name="Id">The room's index in its graph.</param>
+/// <param name="Bounds">The room's floor tiles, inside its walls.</param>
+/// <param name="Area">
+/// The region of the map the generator gave the room (for BSP, its leaf of the split). Two rooms are adjacent,
+/// and may be joined by a corridor, when their areas touch.
+/// </param>
+public sealed record Room(int Id, TileRect Bounds, TileRect Area);
+
+/// <summary>A corridor joining two rooms, stored with <see cref="A"/> less than <see cref="B"/>.</summary>
+/// <param name="A">The lower room id.</param>
+/// <param name="B">The higher room id.</param>
+/// <param name="DoorA">The corridor's doorway: the one opening in room A's wall it passes through.</param>
+/// <param name="DoorB">The corridor's doorway in room B's wall.</param>
+public readonly record struct RoomEdge(int A, int B, Position DoorA, Position DoorB)
+{
+    public RoomPair Pair => new(A, B);
+}
+
+/// <summary>Two rooms, by id, with <see cref="A"/> less than <see cref="B"/>: a corridor that exists or could.</summary>
+public readonly record struct RoomPair
+{
+    public RoomPair(int a, int b)
+    {
+        if (a == b)
+        {
+            throw new ArgumentException("A pair needs two different rooms.", nameof(b));
+        }
+
+        (A, B) = a < b ? (a, b) : (b, a);
+    }
+
+    public int A { get; }
+
+    public int B { get; }
+
+    public override string ToString() => $"{A}-{B}";
+}

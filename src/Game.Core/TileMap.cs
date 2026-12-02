@@ -84,6 +84,18 @@ public sealed class TileMap : IEquatable<TileMap>
         return new TileMap(width, rows.Count, tiles.MoveToImmutable());
     }
 
+    /// <summary>A grid from its tiles, row by row from the top.</summary>
+    internal static TileMap FromTiles(int width, int height, IEnumerable<Tile> tiles)
+    {
+        ImmutableArray<Tile> grid = [.. tiles];
+        if (grid.Length != width * height)
+        {
+            throw new ArgumentException($"A {width}x{height} grid needs {width * height} tiles, not {grid.Length}.", nameof(tiles));
+        }
+
+        return new TileMap(width, height, grid);
+    }
+
     public bool Equals(TileMap? other) =>
         other is not null
         && Width == other.Width
