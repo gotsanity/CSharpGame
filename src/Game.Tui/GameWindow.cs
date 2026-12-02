@@ -1,5 +1,6 @@
 using Game.Core;
 using Game.Tui.Input;
+using Game.Tui.Timing;
 using Terminal.Gui.App;
 using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
@@ -18,6 +19,7 @@ internal sealed class GameWindow : Window
     private readonly Run _run;
     private readonly InputTranslator _input;
     private readonly RealTimeClock _clock = new();
+    private readonly TickPacer _pacer = new();
     private readonly MapView _map;
     private readonly Label _status;
     private readonly object? _frameTimer;
@@ -73,7 +75,17 @@ internal sealed class GameWindow : Window
     private bool OnFrame()
     {
         var before = _run.Snapshot();
-        for (var tick = before.Tick; tick < _clock.TicksElapsed; tick++)
+        var plan = _pacer.Plan(_clock.TicksElapsed, before.Tick);
+        if (plan.Stalled)
+        {
+            // Too far behind real time to catch up fairly: drop the gap and pause instead (ADR-0001).
+            _run.Submit(new PauseCommand(before.Tick));
+        }
+
+        // Keys are translated as they arrive, stamped with the run's current tick; the translator's per-tick
+        // Update runs here, just before each tick is processed. A key press always holds its move past its own
+        // tick, so a key and an Update for the same tick give the same result in either order.
+        for (var tick = before.Tick; tick < before.Tick + plan.TicksToAdvance; tick++)
         {
             foreach (var command in _input.Update(tick))
             {

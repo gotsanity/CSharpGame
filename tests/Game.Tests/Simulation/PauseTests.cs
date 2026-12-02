@@ -66,6 +66,20 @@ public class PauseTests
     }
 
     [Fact]
+    public void A_pause_command_pauses_a_running_world_and_leaves_a_paused_one_paused()
+    {
+        var run = Run.Create(1);
+        run.Submit(new PauseCommand(Tick: 2));
+        run.Submit(new PauseCommand(Tick: 5));
+
+        run.Advance(10);
+
+        Assert.True(run.Snapshot().Paused);
+        Assert.Equal(2, run.Snapshot().WorldTick);
+        Assert.Equal([new WorldPaused(2)], run.Events.Where(e => e is WorldPaused or WorldResumed));
+    }
+
+    [Fact]
     public void Pausing_and_unpausing_are_reported_as_events()
     {
         var run = Run.Create(1);

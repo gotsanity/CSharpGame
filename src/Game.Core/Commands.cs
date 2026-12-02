@@ -61,3 +61,22 @@ public sealed record TogglePauseCommand(long Tick) : Command(Tick)
 
     internal override void ApplyTo(World world) => world.TogglePause(Tick);
 }
+
+/// <summary>
+/// Pause the world if it is running; do nothing if it is already paused. A front end sends this when it falls
+/// too far behind real time (ADR-0001), where a toggle could unpause a world the player had paused.
+/// </summary>
+public sealed record PauseCommand(long Tick) : Command(Tick)
+{
+    internal override void Validate(World world)
+    {
+    }
+
+    internal override void ApplyTo(World world)
+    {
+        if (!world.Paused)
+        {
+            world.TogglePause(Tick);
+        }
+    }
+}

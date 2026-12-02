@@ -55,7 +55,11 @@ public sealed class InputTranslator
         return [];
     }
 
-    /// <summary>Call once per tick before translating that tick's keys; releases a move whose key went quiet.</summary>
+    /// <summary>
+    /// Call once per tick, just before that tick is processed; releases a move whose key has gone quiet.
+    /// Keys stamped with the same tick may be translated before or after this call: a press always holds its
+    /// move past its own tick, so the order makes no difference.
+    /// </summary>
     public IReadOnlyList<Command> Update(long tick)
     {
         if (_moveHeldUntil is not { } heldUntil || tick < heldUntil)
