@@ -237,7 +237,6 @@ internal sealed partial class World
             case DoorState.Locked:
                 _doors[index] = new Door(at, DoorState.Open);
                 _events.Add(new DoorUnlocked(tick, creature.Id, at));
-                _events.Add(new DoorOpened(tick, creature.Id, at));
                 break;
             default:
                 _doors[index] = new Door(at, DoorState.Open);

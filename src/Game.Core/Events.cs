@@ -43,7 +43,7 @@ public sealed record DoorOpened(long Tick, CreatureId Creature, Position At) : G
 /// <summary>A creature closed the door at <paramref name="At"/>. It now blocks movement and sight.</summary>
 public sealed record DoorClosed(long Tick, CreatureId Creature, Position At) : GameEvent(Tick);
 
-/// <summary>A creature holding the key unlocked the door at <paramref name="At"/>; it opens at once and stays unlocked.</summary>
+/// <summary>A creature holding the key unlocked and opened the door at <paramref name="At"/>. It stays unlocked.</summary>
 public sealed record DoorUnlocked(long Tick, CreatureId Creature, Position At) : GameEvent(Tick);
 
 /// <summary>A creature without the key tried the locked door at <paramref name="At"/>, which stays shut.</summary>

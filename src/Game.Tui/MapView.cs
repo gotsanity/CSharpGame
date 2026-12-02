@@ -6,7 +6,8 @@ using Attribute = Terminal.Gui.Drawing.Attribute;
 namespace Game.Tui;
 
 /// <summary>
-/// Draws the explored map as ASCII: <c>#</c> wall, <c>.</c> floor, <c>&gt;</c> stairs down, <c>@</c> the player
+/// Draws the explored map as ASCII: <c>#</c> wall, <c>.</c> floor, <c>&gt;</c> stairs down, <c>+</c> a closed (or
+/// locked) door, <c>'</c> an open one, <c>~</c> a key, <c>@</c> the player
 /// and each other creature in sight by its content glyph (<c>c</c> for a creature without one), the player's
 /// target in magenta and the rest in red. Tiles in bright
 /// light are drawn bright, dim ones grey, and explored tiles out of sight dark grey; unexplored tiles stay blank. A
@@ -37,6 +38,8 @@ internal sealed class MapView : View
 
         // A lookup, not a dictionary keyed by position: two creatures may share a tile. The lowest id is drawn.
         var creatures = _snapshot.VisibleCreatures.ToLookup(c => c.Position);
+        var doors = _snapshot.Doors.ToDictionary(door => door.At, door => door.State);
+        var keys = _snapshot.Keys.Select(key => key.At).ToHashSet();
 
         for (var row = 0; row < Viewport.Height; row++)
         {
@@ -53,6 +56,8 @@ internal sealed class MapView : View
                 var glyph = isPlayer ? '@'
                     : isCreature ? creatures[position].First().Glyph ?? 'c'
                     : position == _snapshot.Stairs ? '>'
+                    : keys.Contains(position) ? '~'
+                    : doors.TryGetValue(position, out var door) ? (door == DoorState.Open ? '\'' : '+')
                     : map[position] == Tile.Wall ? '#'
                     : '.';
                 var isTarget = isCreature && creatures[position].First().Id == _snapshot.Player.Target;

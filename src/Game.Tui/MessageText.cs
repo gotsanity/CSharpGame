@@ -9,6 +9,13 @@ public static class MessageText
     {
         CreatureDescended descended => $"You descend to floor {descended.Floor} of {Floors.Count}.",
         NoStairsHere => "There are no stairs down here.",
+        DoorOpened => "You open the door.",
+        DoorClosed => "You close the door.",
+        DoorUnlocked => "You unlock the door with its key and open it.",
+        DoorIsLocked => "The door is locked.",
+        DoorwayBlocked => "Something is in the doorway.",
+        NoDoorToOpenOrClose => "There is no door here to open or close.",
+        KeyPickedUp => "You pick up a key.",
         _ => null,
     };
 }

@@ -83,7 +83,7 @@ public class DoorTests
 
         Assert.Contains(new Door(key.Door, DoorState.Open), run.Snapshot().Doors);
         Assert.Equal(
-            [new DoorUnlocked(tick, run.PlayerId, key.Door), new DoorOpened(tick, run.PlayerId, key.Door)],
+            [new DoorUnlocked(tick, run.PlayerId, key.Door)],
             run.Events.Where(e => e.Tick == tick));
         Walker.WalkTo(run, key.Door);
         AssertReplays(run);
