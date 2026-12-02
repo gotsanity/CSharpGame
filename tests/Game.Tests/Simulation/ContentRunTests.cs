@@ -59,10 +59,11 @@ public class ContentRunTests
     [Fact]
     public void The_monster_closes_in_on_the_player_it_can_see()
     {
-        // Seed 162 puts the monster in the player's sight at the start (floors are generated, so on most seeds it
-        // starts in another room).
-        var run = Run.Create(162, setup: null, Content);
-        Assert.NotEmpty(run.Snapshot().VisibleCreatures);
+        // The first seed that puts the monster in the player's sight at the start (floors are generated, so on most
+        // seeds it starts in another room).
+        var seed = Enumerable.Range(0, 2000).Select(s => (ulong)s)
+            .First(s => Run.Create(s, setup: null, Content).Snapshot().VisibleCreatures.Any());
+        var run = Run.Create(seed, setup: null, Content);
         static int Gap(RunSnapshot s) =>
             Math.Max(Math.Abs(s.Player.Position.X - Monster(s).Position.X), Math.Abs(s.Player.Position.Y - Monster(s).Position.Y));
         static CreatureSnapshot Monster(RunSnapshot s) => s.Creatures.Single(c => c.MonsterId is not null);

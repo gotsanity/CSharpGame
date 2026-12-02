@@ -107,6 +107,34 @@ public class DoorTests
     }
 
     [Fact]
+    public void Between_two_doors_O_takes_the_one_the_player_faces_and_otherwise_asks_which()
+    {
+        var (seed, spot, doors) = TwoDoorSpot.Value;
+        var run = Run.Create(seed);
+        Walker.WalkTo(run, spot);
+        var toFirst = Toward(spot, doors[0]);
+        var elsewhere = Enum.GetValues<Direction>().First(d => !doors.Contains(spot.Step(d)));
+
+        // Facing away from both doors: O cannot tell which is meant.
+        var tick = run.Snapshot().Tick;
+        Face(run, tick, elsewhere);
+        run.Submit(new OpenCloseCommand(tick, run.PlayerId, Direction: null));
+        run.Advance(1);
+        Assert.Equal(new SeveralDoorsHere(tick, run.PlayerId), run.Events[^1]);
+        Assert.Equal(spot, run.Snapshot().Player.Position);
+
+        // Facing one of them: O closes that one.
+        tick = run.Snapshot().Tick;
+        Face(run, tick, toFirst);
+        run.Submit(new OpenCloseCommand(tick, run.PlayerId, Direction: null));
+        run.Advance(1);
+        Assert.Equal(new DoorClosed(tick, run.PlayerId, doors[0]), run.Events[^1]);
+        Assert.Contains(new Door(doors[1], DoorState.Open), run.Snapshot().Doors);
+        Assert.Equal(spot, run.Snapshot().Player.Position);
+        AssertReplays(run);
+    }
+
+    [Fact]
     public void Keys_and_doors_belong_to_their_floor()
     {
         var run = Run.Create(VaultSeed.Value);
@@ -138,6 +166,36 @@ public class DoorTests
 
         throw new InvalidOperationException($"No way up to the door at {door}.");
     }
+
+    /// <summary>Turns the player toward <paramref name="direction"/> without stepping: a move pressed and released on one tick.</summary>
+    private static void Face(Run run, long tick, Direction direction)
+    {
+        run.Submit(new MoveCommand(tick, run.PlayerId, direction));
+        run.Submit(new StopCommand(tick, run.PlayerId));
+    }
+
+    private static Direction Toward(Position from, Position to) =>
+        Enum.GetValues<Direction>().Single(d => from.Step(d) == to);
+
+    // The first run seed with a floor tile the player can reach that has two open doors next to it.
+    private static readonly Lazy<(ulong Seed, Position Spot, Position[] Doors)> TwoDoorSpot = new(() =>
+    {
+        for (ulong seed = 0; seed < 3000; seed++)
+        {
+            var snapshot = Run.Create(seed).Snapshot();
+            var open = snapshot.Doors.Where(d => d.State == DoorState.Open).Select(d => d.At).ToHashSet();
+            foreach (var spot in Walker.Reachable(snapshot, snapshot.Player.Position).Where(p => !open.Contains(p)).OrderBy(p => (p.Y, p.X)))
+            {
+                var near = Enum.GetValues<Direction>().Select(spot.Step).Where(open.Contains).ToArray();
+                if (near.Length == 2)
+                {
+                    return (seed, spot, near);
+                }
+            }
+        }
+
+        throw new InvalidOperationException("No seed has a spot between two doors.");
+    });
 
     private static ulong FirstSeed(Func<FloorMap, bool> wanted)
     {

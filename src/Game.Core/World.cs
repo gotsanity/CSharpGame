@@ -222,6 +222,19 @@ internal sealed partial class World
                 .Select(around => _doors.FindIndex(door => door.At == creature.Position.Step(around)))
                 .Where(found => found >= 0)
                 .ToList();
+            if (adjacent.Count > 1)
+            {
+                // Between doors, the one it faces; if it faces none of them, it must say which.
+                var faced = creature.Facing is { } facing ? _doors.FindIndex(door => door.At == creature.Position.Step(facing)) : -1;
+                if (faced < 0)
+                {
+                    _events.Add(new SeveralDoorsHere(tick, creature.Id));
+                    return;
+                }
+
+                adjacent = [faced];
+            }
+
             index = adjacent.Count == 1 ? adjacent[0] : -1;
         }
 

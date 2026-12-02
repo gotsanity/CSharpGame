@@ -54,9 +54,15 @@ public sealed record DoorwayBlocked(long Tick, CreatureId Creature, Position At)
 
 /// <summary>
 /// A creature tried to open or close a door where there is none: no door in <paramref name="Direction"/>, or, with no
-/// direction, not exactly one door next to it.
+/// direction, no door next to it.
 /// </summary>
 public sealed record NoDoorToOpenOrClose(long Tick, CreatureId Creature, Direction? Direction) : GameEvent(Tick);
+
+/// <summary>
+/// A creature tried to open or close a door, with no direction, between several doors while facing none of them,
+/// so nothing happened: it must turn toward the one it means.
+/// </summary>
+public sealed record SeveralDoorsHere(long Tick, CreatureId Creature) : GameEvent(Tick);
 
 /// <summary>A creature walked onto a key at <paramref name="At"/> and picked it up; it unlocks the door at <paramref name="Door"/>.</summary>
 public sealed record KeyPickedUp(long Tick, CreatureId Creature, Position At, Position Door) : GameEvent(Tick);

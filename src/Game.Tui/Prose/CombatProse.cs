@@ -35,7 +35,7 @@ public static class CombatProse
             CreatureNoticed noticed when noticed.Noticed == snapshot.PlayerId =>
                 new LogLine($"{Capitalized(Name(noticed.Creature, snapshot))} notices you!", null, LogTone.Status),
             ActionRejected rejected when rejected.Creature == snapshot.PlayerId => Rejected(rejected, snapshot),
-            _ when MessageText.For(gameEvent) is { } text => new LogLine(text, null, LogTone.Neutral),
+            _ when MessageText.For(gameEvent, snapshot) is { } text => new LogLine(text, null, LogTone.Neutral),
             _ => null,
         };
     }

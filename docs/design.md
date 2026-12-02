@@ -37,6 +37,7 @@ The game is a single-player, real-time roguelike that tells its story in text. T
 | Surprise | A surprised creature starts with a full cooldown still to wait out. |
 | Longer casting times and rituals | A **channel**: the caster stands still for the real casting time, which adds 60 s for a ritual. Taking damage forces a Constitution save. A failed save wastes the slot, unless the spell was cast as a ritual. |
 | Concentration | Rules as written: DC is 10 or half the damage, whichever is higher, and only one concentration spell at a time. The status bar shows the spell and its remaining duration. |
+| Opening or closing a door (`O`) | Happens at once, with no cooldown, like the SRD's free object interaction. With no direction held it works the adjacent door; between two doors, the one the player last moved toward, and otherwise the player is asked to step toward the one they mean. |
 
 ## 3. Screen and input
 
@@ -211,6 +212,16 @@ There are no hand-made templates. Special roles are **assigned by rules** in a p
 | Farthest from the start | Monster lair |
 | Floor 10 | Generated boss arena (large room, pillars, alcoves) |
 | A single-entrance room, chosen as above | Safe area (section 6) |
+
+How the rules are applied (#9):
+- **One role per room**, given in this order: boss arena, lair, safe area, vaults, trap rooms. Each later role skips rooms already taken, and the start room and the stairs room never get one (except that floor 10's arena is its stairs room). Roles are read from the room graph alone, so every generator gets them.
+- **Boss arena:** the stairs room of floor 10, which is the room farthest from the start. Its pillars and alcoves are a follow-up.
+- **Lair:** the room farthest from the start **other than the stairs room**, because the stairs room gets its own guardian encounter (section 8). Ties go to the lowest room id.
+- **Safe area:** a dead-end room (one entrance), which is therefore off every path from the start to the stairs; the one farthest from the stairs room, ties to the lowest id. A floor scheduled for one that has no such room is generated again. The schedule comes from the run seed alone: floor 10 never, floor 9 always, a floor after one without always, floor 1 on an even chance, and a floor after one with a 1 in 4 chance. That keeps it to about half the floors (at least five a run) while never leaving two floors in a row without.
+- **Vaults:** each remaining dead end on an even chance, at most 2 a floor. The vault's doorway gets a locked door; its key lies in a random room that is neither a vault nor the start room.
+- **Trap rooms:** each remaining chokepoint (a room the room graph falls apart without) on an even chance, at most 2 a floor.
+- **Doors:** every doorway has a door. Vault doors start locked and every other door starts open. Closed and locked doors block movement and sight. Monsters never start in a doorway or inside a vault.
+- **Keys (stopgap until loot, #33):** a key is a floor item that the player picks up just by walking onto it. A held key unlocks its door for good; keys stay on their floor.
 
 ## 8. Floor population
 

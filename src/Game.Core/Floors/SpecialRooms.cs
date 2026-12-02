@@ -62,13 +62,17 @@ internal static class SpecialRooms
     public const int MaxVaults = 2;
     public const int MaxTraps = 2;
 
+    /// <summary>A laid-out floor waiting for its special rooms, and whether its schedule wants a safe area.</summary>
+    public sealed record Layout(
+        RoomGraph Graph, int FloorNumber, int StartRoom, int StairsRoom, Position Start, Position Stairs, bool WantsSafeArea);
+
     /// <summary>
-    /// The roles, doors and keys for a floor, or null when <paramref name="wantsSafeArea"/> but no room qualifies,
-    /// so the floor must be generated again.
+    /// The roles, doors and keys for a floor, or null when it wants a safe area but no room qualifies, so the floor
+    /// must be generated again.
     /// </summary>
-    public static Plan? Assign(
-        RoomGraph graph, int floorNumber, int startRoom, int stairsRoom, Position start, Position stairs, bool wantsSafeArea, GameRandom random)
+    public static Plan? Assign(Layout layout, GameRandom random)
     {
+        var (graph, floorNumber, startRoom, stairsRoom, start, stairs, wantsSafeArea) = layout;
         var count = graph.Rooms.Count;
         var neighbours = Neighbours(graph);
         var fromStart = Distances(neighbours, startRoom);
@@ -97,25 +101,22 @@ internal static class SpecialRooms
             roles[safe] = RoomRole.SafeArea;
         }
 
-        var vaults = 0;
-        for (var room = 0; room < count && vaults < MaxVaults; room++)
+        // Each free room that fits, in id order, takes the role on an even chance, up to the limit.
+        void Sprinkle(RoomRole role, Func<int, bool> fits, int limit)
         {
-            if (Free(room) && neighbours[room].Count == 1 && random.NextInt(0, 2) == 0)
+            var given = 0;
+            for (var room = 0; room < count && given < limit; room++)
             {
-                roles[room] = RoomRole.Vault;
-                vaults++;
+                if (Free(room) && fits(room) && random.NextInt(0, 2) == 0)
+                {
+                    roles[room] = role;
+                    given++;
+                }
             }
         }
 
-        var traps = 0;
-        for (var room = 0; room < count && traps < MaxTraps; room++)
-        {
-            if (Free(room) && IsChokepoint(neighbours, room) && random.NextInt(0, 2) == 0)
-            {
-                roles[room] = RoomRole.Trap;
-                traps++;
-            }
-        }
+        Sprinkle(RoomRole.Vault, room => neighbours[room].Count == 1, MaxVaults);
+        Sprinkle(RoomRole.Trap, room => IsChokepoint(neighbours, room), MaxTraps);
 
         var doors = new List<Door>();
         foreach (var edge in graph.Edges)

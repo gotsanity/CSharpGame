@@ -46,7 +46,8 @@ public static class FloorGeneration
             }
 
             var graph = new RoomGraph(new ValueList<Room>(layout.Rooms), new ValueList<RoomEdge>(layout.Edges));
-            if (SpecialRooms.Assign(graph, floorNumber, startRoom, stairsRoom, start, stairs, safeArea, random) is not { } plan)
+            var request = new SpecialRooms.Layout(graph, floorNumber, startRoom, stairsRoom, start, stairs, safeArea);
+            if (SpecialRooms.Assign(request, random) is not { } plan)
             {
                 continue;
             }
