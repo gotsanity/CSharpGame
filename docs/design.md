@@ -82,7 +82,7 @@ All bindings can be changed in `keybindings.json`, in the user config folder (`%
 | `T` | Take the stairs |
 | `Tab` | Cycle targets |
 | `Space` | Pause |
-| `1`–`9` | Quick bar slots (assigned by the player) |
+| `1`–`9` | Quick bar slots (assigned by the player). Slot 1 starts as an attack on the current target with the equipped weapon; the others start empty. |
 
 ### Pausing and menus
 - **Space** pauses and unpauses the world. Saving is only possible while paused.

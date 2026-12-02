@@ -7,7 +7,8 @@ namespace Game.Tui;
 
 /// <summary>
 /// Draws the explored map as ASCII: <c>#</c> wall, <c>.</c> floor, <c>&gt;</c> stairs down, <c>@</c> the player
-/// and each other creature in sight by its content glyph (<c>c</c> for a creature without one). Tiles in bright
+/// and each other creature in sight by its content glyph (<c>c</c> for a creature without one), the player's
+/// target in magenta and the rest in red. Tiles in bright
 /// light are drawn bright, dim ones grey, and explored tiles out of sight dark grey; unexplored tiles stay blank. A
 /// floor that fits is centred; a larger one scrolls to follow the player (<see cref="MapCamera"/>).
 /// </summary>
@@ -54,9 +55,11 @@ internal sealed class MapView : View
                     : position == _snapshot.Stairs ? '>'
                     : map[position] == Tile.Wall ? '#'
                     : '.';
+                var isTarget = isCreature && creatures[position].First().Id == _snapshot.Player.Target;
                 var color = (isPlayer, isCreature) switch
                 {
                     (true, _) => ColorName16.BrightYellow,
+                    (_, true) when isTarget => ColorName16.BrightMagenta,
                     (_, true) => ColorName16.BrightRed,
                     _ => _snapshot.Sight[position] switch
                     {

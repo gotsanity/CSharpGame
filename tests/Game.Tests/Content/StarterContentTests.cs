@@ -49,4 +49,37 @@ public class StarterContentTests
                 WeaponProperties.Versatile, new Dice(1, 10, 0), null, WeaponMastery.Sap),
             longsword);
     }
+
+    [Fact]
+    public void Starter_monster_attacks_match_the_SRD()
+    {
+        var content = Load();
+
+        // Transcribed independently from SRD 5.2.1: Goblin Warrior p. 290, Kobold Warrior p. 302, Skeleton pp. 325-326, Giant Rat p. 353.
+        var shortbow = new RangeFeet(80, 320);
+        var expected = new Dictionary<string, MonsterAttack[]>
+        {
+            ["goblin-warrior"] =
+            [
+                new("Scimitar", AttackKind.Melee, 4, 5, null, new Dice(1, 6, 2), DamageType.Slashing, new Dice(1, 4, 0)),
+                new("Shortbow", AttackKind.Ranged, 4, 0, shortbow, new Dice(1, 6, 2), DamageType.Piercing, new Dice(1, 4, 0)),
+            ],
+            ["kobold-warrior"] =
+            [
+                new("Dagger", AttackKind.MeleeOrRanged, 4, 5, new RangeFeet(20, 60), new Dice(1, 4, 2), DamageType.Piercing, null),
+            ],
+            ["giant-rat"] =
+            [
+                new("Bite", AttackKind.Melee, 5, 5, null, new Dice(1, 4, 3), DamageType.Piercing, null),
+            ],
+            ["skeleton"] =
+            [
+                new("Shortsword", AttackKind.Melee, 5, 5, null, new Dice(1, 6, 3), DamageType.Piercing, null),
+                new("Shortbow", AttackKind.Ranged, 5, 0, shortbow, new Dice(1, 6, 3), DamageType.Piercing, null),
+            ],
+        };
+
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), content.Monsters.Select(m => m.Id));
+        Assert.All(content.Monsters, m => Assert.Equal(expected[m.Id], m.Attacks));
+    }
 }

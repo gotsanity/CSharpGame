@@ -39,23 +39,25 @@ public sealed class Run
         _content = FingerprintOf(content);
         _eventsView = _events.AsReadOnly();
         var random = new GameRandom(seed);
+        var loadout = PlayerLoadout.Default(content).Stats();
         if (setup is null)
         {
             var floor = Floors.Generate(seed, 1);
-            _world = new World(floor, seed, _events);
+            _world = new World(floor, seed, _events, random);
             var start = floor.Start;
 
             // The player sets out with a lit torch, and no darkvision until species exist.
-            var player = _world.AddCreature(start, PlayerSpeedFeet, carriesLitTorch: true);
+            var player = _world.AddCreature(start, PlayerSpeedFeet, loadout, carriesLitTorch: true);
             _world.SetViewer(player);
             PlayerId = player.Id;
         }
         else
         {
-            _world = new World(setup.Map, _events);
+            _world = new World(setup.Map, _events, random);
             foreach (var creature in setup.Creatures)
             {
-                _world.AddCreature(creature.Position, creature.SpeedFeet, creature.DarkvisionFeet, creature.CarriesLitTorch);
+                var stats = creature.Monster is { } monster ? CombatStats.Of(monster) : loadout;
+                _world.AddCreature(creature.Position, creature.SpeedFeet, stats, creature.DarkvisionFeet, creature.CarriesLitTorch, creature.Monster);
             }
 
             var player = _world.Creature(new CreatureId(1));
@@ -203,6 +205,7 @@ public sealed class Run
             Explored = _world.SnapshotExplored(),
             FloorNumber = _world.FloorNumber,
             Stairs = _world.Stairs,
+            Ended = _world.Ended,
         };
 
     /// <summary>A run without content (or with empty content) records no fingerprint.</summary>
@@ -236,7 +239,7 @@ public sealed class Run
     }
 
     /// <summary>
-    /// Puts one monster, chosen from the content by the seed, on a free floor tile; it only stands there for now.
+    /// Puts one monster, chosen from the content by the seed, on a free floor tile; it hunts the player once it sees them.
     /// Its draws come after everything else at creation, so content never changes the floor or the start.
     /// </summary>
     private void PlaceMonster(GameRandom random, ContentCatalog content)
@@ -278,12 +281,14 @@ public sealed class Run
         }
 
         var position = candidates[random.NextInt(0, candidates.Count)];
-        _world.AddCreature(position, monster.Speed.Walk, monster.DarkvisionFeet, carriesLitTorch: false, monster);
+        _world.AddCreature(position, monster.Speed.Walk, CombatStats.Of(monster), monster.DarkvisionFeet, carriesLitTorch: false, monster);
     }
 
     private void Step()
     {
-        if (_pending.Remove(_tick, out var commands))
+        // Once the player has died the run is over: later commands are dropped, neither applied nor recorded, so a
+        // front end can keep sending (key releases, say) while the death screen is up.
+        if (_pending.Remove(_tick, out var commands) && !_world.Ended)
         {
             foreach (var command in commands)
             {

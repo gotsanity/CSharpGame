@@ -252,6 +252,7 @@ public static class ContentLoader
 
             var glyph = ReadGlyph(entry);
             var scripts = ReadBehaviors(entry);
+            var attacks = ReadAttacks(entry);
 
             return new MonsterDefinition(
                 id,
@@ -268,7 +269,77 @@ public static class ContentLoader
                 challenge,
                 experience,
                 glyph,
-                new ValueList<BehaviorScript>(scripts));
+                new ValueList<BehaviorScript>(scripts))
+            {
+                Attacks = new ValueList<MonsterAttack>(attacks),
+            };
+        }
+
+        /// <summary>Attacks are optional; a monster without them has none.</summary>
+        private static List<MonsterAttack> ReadAttacks(EntryReader entry)
+        {
+            var attacks = new List<MonsterAttack>();
+            foreach (var attack in entry.OptionalObjects("attacks"))
+            {
+                var name = attack.RequiredString("name");
+                var kind = attack.RequiredEnum<AttackKind>("kind");
+                var bonus = attack.RequiredInt("attackBonus", -5, MaxScore);
+                var melee = kind.IsMelee();
+                var ranged = kind.IsRanged();
+                var kindName = EnumNames.Of(kind);
+
+                var reach = 0;
+                var reachGiven = attack.OptionalInt("reach", 5, MaxSpeedFeet);
+                if (melee && reachGiven is null)
+                {
+                    attack.Error("reach", $"is required for a {kindName} attack");
+                }
+                else if (!melee && reachGiven is not null)
+                {
+                    attack.Error("reach", $"applies only to melee attacks; a {kindName} attack must leave it out");
+                }
+                else if (reachGiven is { } feet)
+                {
+                    if (feet % 5 != 0)
+                    {
+                        attack.Error("reach", $"must be a multiple of 5 ft, not {feet}");
+                    }
+
+                    reach = feet;
+                }
+
+                RangeFeet? range = null;
+                var rangeReader = attack.OptionalObject("range");
+                if (rangeReader is not null)
+                {
+                    var normal = rangeReader.RequiredInt("normal", 5, 1000);
+                    var far = rangeReader.RequiredInt("long", 5, 1000);
+                    rangeReader.RejectUnknownFields();
+                    if (far < normal)
+                    {
+                        rangeReader.Error("long", $"must not be shorter than the normal range ({normal})");
+                    }
+
+                    range = new RangeFeet(normal, far);
+                }
+
+                if (ranged && rangeReader is null)
+                {
+                    attack.Error("range", $"is required for a {kindName} attack");
+                }
+                else if (!ranged && rangeReader is not null)
+                {
+                    attack.Error("range", $"applies only to ranged attacks; a {kindName} attack must leave it out");
+                }
+
+                var damage = attack.RequiredDice("damage");
+                var damageType = attack.RequiredEnum<DamageType>("damageType");
+                var advantageDamage = attack.OptionalDice("advantageDamage");
+                attack.RejectUnknownFields();
+                attacks.Add(new MonsterAttack(name, kind, bonus, reach, ranged ? range : null, damage, damageType, advantageDamage));
+            }
+
+            return attacks;
         }
 
         private static Speeds ReadSpeeds(EntryReader entry)

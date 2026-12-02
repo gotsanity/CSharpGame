@@ -8,7 +8,7 @@ namespace Game.Core;
 /// </summary>
 /// <remarks>
 /// 64-bit FNV-1a over a canonical encoding of the catalog: its lists in id order, every field of every entry in
-/// declaration order, strings as their UTF-16 code units with a length prefix, and behavior scripts by name. It is
+/// declaration order (a monster's attacks after its behavior scripts), strings as their UTF-16 code units with a length prefix, and behavior scripts by name. It is
 /// written out by hand so it is the same in every process and on every platform; it never uses
 /// <see cref="object.GetHashCode"/>, whose string hashes are randomized per process.
 /// </remarks>
@@ -49,6 +49,22 @@ public readonly record struct ContentFingerprint(ulong Value)
             foreach (var script in m.Behaviors)
             {
                 hash.Add(script.Name);
+            }
+
+            hash.Add(m.Attacks.Count);
+            foreach (var attack in m.Attacks)
+            {
+                hash.Add(attack.Name);
+                hash.Add((int)attack.Kind);
+                hash.Add(attack.AttackBonus);
+                hash.Add(attack.ReachFeet);
+                hash.Add(attack.Range is not null);
+                hash.Add(attack.Range?.Normal ?? 0);
+                hash.Add(attack.Range?.Long ?? 0);
+                hash.Add(attack.Damage);
+                hash.Add((int)attack.DamageType);
+                hash.Add(attack.AdvantageDamage is not null);
+                hash.Add(attack.AdvantageDamage ?? default);
             }
         }
 

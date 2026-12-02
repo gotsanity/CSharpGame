@@ -1,6 +1,8 @@
 {
   // Transcribed from the SRD 5.2.1 (CC-BY-4.0); see NOTICE.md. srdPage is the page each stat block starts on.
-  // Only the fields the simulation uses so far; attacks, skills and other senses arrive with the slices that use them.
+  // Only the fields the simulation uses so far; skills, saves, gear and other senses arrive with the slices that use them.
+  // "attacks" are the attack actions, as printed: attackBonus is the "+N" of the attack roll, damage includes the
+  // modifier, and advantageDamage is the extra damage "if the attack roll had Advantage".
   "monsters": [
     {
       "id": "goblin-warrior",
@@ -17,7 +19,17 @@
       "challengeRating": "1/4",
       "experiencePoints": 50,
       "glyph": "g",
-      "behaviors": ["nimble-escape"]
+      "behaviors": ["nimble-escape"],
+      "attacks": [
+        {
+          "name": "Scimitar", "kind": "melee", "attackBonus": 4, "reach": 5,
+          "damage": "1d6 + 2", "damageType": "slashing", "advantageDamage": "1d4"
+        },
+        {
+          "name": "Shortbow", "kind": "ranged", "attackBonus": 4, "range": { "normal": 80, "long": 320 },
+          "damage": "1d6 + 2", "damageType": "piercing", "advantageDamage": "1d4"
+        }
+      ]
     },
     {
       "id": "kobold-warrior",
@@ -34,7 +46,13 @@
       "challengeRating": "1/8",
       "experiencePoints": 25,
       "glyph": "k",
-      "behaviors": ["pack-tactics", "sunlight-sensitivity"]
+      "behaviors": ["pack-tactics", "sunlight-sensitivity"],
+      "attacks": [
+        {
+          "name": "Dagger", "kind": "melee-or-ranged", "attackBonus": 4, "reach": 5, "range": { "normal": 20, "long": 60 },
+          "damage": "1d4 + 2", "damageType": "piercing"
+        }
+      ]
     },
     {
       "id": "giant-rat",
@@ -51,7 +69,10 @@
       "challengeRating": "1/8",
       "experiencePoints": 25,
       "glyph": "r",
-      "behaviors": ["pack-tactics"]
+      "behaviors": ["pack-tactics"],
+      "attacks": [
+        { "name": "Bite", "kind": "melee", "attackBonus": 5, "reach": 5, "damage": "1d4 + 3", "damageType": "piercing" }
+      ]
     },
     {
       "id": "skeleton",
@@ -67,7 +88,14 @@
       "senses": { "darkvision": 60 },
       "challengeRating": "1/4",
       "experiencePoints": 50,
-      "glyph": "s"
+      "glyph": "s",
+      "attacks": [
+        { "name": "Shortsword", "kind": "melee", "attackBonus": 5, "reach": 5, "damage": "1d6 + 3", "damageType": "piercing" },
+        {
+          "name": "Shortbow", "kind": "ranged", "attackBonus": 5, "range": { "normal": 80, "long": 320 },
+          "damage": "1d6 + 3", "damageType": "piercing"
+        }
+      ]
     }
   ]
 }

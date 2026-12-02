@@ -4,13 +4,14 @@ namespace Game.Core;
 
 /// <summary>
 /// The world state a run's commands act on and its ticks advance: the floor, its creatures, pause, and what the
-/// player can see and has seen.
+/// player can see and has seen. Combat, targeting and monster behavior are in World.Combat.cs.
 /// </summary>
-internal sealed class World
+internal sealed partial class World
 {
     // Kept in id order, so every per-tick pass over creatures runs in a stable order (ADR-0003).
     private readonly List<Creature> _creatures = [];
     private readonly List<GameEvent> _events;
+    private readonly GameRandom _random;
     // Exactly one of these is set: the world stands either on a hand-built floor or on a generated one.
     private readonly TileMap? _handBuiltMap;
     private GeneratedFloor? _generated;
@@ -19,22 +20,23 @@ internal sealed class World
     private int _lastId;
 
     /// <summary>A world on a hand-built floor. It has no stairs, so the run stays on it.</summary>
-    public World(TileMap map, List<GameEvent> events)
-        : this(events, map)
+    public World(TileMap map, List<GameEvent> events, GameRandom random)
+        : this(events, map, random)
     {
         _handBuiltMap = map;
     }
 
     /// <summary>A world on <paramref name="floor"/>, generated for the run with seed <paramref name="runSeed"/>.</summary>
-    public World(FloorMap floor, ulong runSeed, List<GameEvent> events)
-        : this(events, floor.Tiles)
+    public World(FloorMap floor, ulong runSeed, List<GameEvent> events, GameRandom random)
+        : this(events, floor.Tiles, random)
     {
         _generated = new GeneratedFloor(floor, runSeed);
     }
 
-    private World(List<GameEvent> events, TileMap map)
+    private World(List<GameEvent> events, TileMap map, GameRandom random)
     {
         _events = events;
+        _random = random;
         _explored = new bool[map.Width * map.Height];
         Sight = Unseen(map);
     }
@@ -51,13 +53,21 @@ internal sealed class World
 
     public long WorldTick { get; private set; }
 
+    /// <summary>Whether the run is over (the player died): the world no longer advances.</summary>
+    public bool Ended { get; private set; }
+
     /// <summary>What the viewer (the player) can see at the end of the last world tick.</summary>
     public Sight Sight { get; private set; }
 
     public Creature AddCreature(
-        Position position, int speedFeet, int darkvisionFeet = 0, bool carriesLitTorch = false, MonsterDefinition? monster = null)
+        Position position,
+        int speedFeet,
+        CombatStats stats,
+        int darkvisionFeet = 0,
+        bool carriesLitTorch = false,
+        MonsterDefinition? monster = null)
     {
-        var creature = new Creature(new CreatureId(++_lastId), position, speedFeet, darkvisionFeet, carriesLitTorch, monster);
+        var creature = new Creature(new CreatureId(++_lastId), position, speedFeet, stats, darkvisionFeet, carriesLitTorch, monster);
         _creatures.Add(creature);
         UpdateVision();
         return creature;
@@ -73,8 +83,11 @@ internal sealed class World
     /// <summary>Whether <paramref name="id"/> has ever been given to a creature, whether or not it is still here.</summary>
     public bool HasIssued(CreatureId id) => id.Value >= 1 && id.Value <= _lastId;
 
-    /// <summary>The creature with this id, or null if it is not in the world (left on another floor, say).</summary>
-    public Creature? TryCreature(CreatureId id) => FindCreature(id);
+    /// <summary>
+    /// The creature with this id, or null if it is not in the world to act: left on another floor, or dead. A dead
+    /// creature stays in snapshots, so its id still names it, but commands for it are ignored.
+    /// </summary>
+    public Creature? TryCreature(CreatureId id) => FindCreature(id) is { IsDead: false } creature ? creature : null;
 
     /// <summary>Records that <paramref name="command"/> did nothing because its creature is not in the world.</summary>
     public void Ignore(CreatureCommand command) =>
@@ -83,7 +96,8 @@ internal sealed class World
             command.Creature,
             HasIssued(command.Creature) ? IgnoredBecause.CreatureGone : IgnoredBecause.CreatureNotYetPresent));
 
-    public bool IsOccupied(Position position) => _creatures.Exists(c => c.Position == position);
+    /// <summary>Whether a living creature stands on the tile.</summary>
+    public bool IsOccupied(Position position) => _creatures.Exists(c => !c.IsDead && c.Position == position);
 
     /// <summary>The creature with this id, which the caller knows is here (the player always is).</summary>
     public Creature Creature(CreatureId id) =>
@@ -122,18 +136,25 @@ internal sealed class World
         _events.Add(new CreatureDescended(tick, id, next.Number, next.Start));
     }
 
-    /// <summary>Moves the world on by one tick, unless it is paused.</summary>
+    /// <summary>Moves the world on by one tick, unless it is paused or the run is over.</summary>
     public void Advance(long tick)
     {
-        if (Paused)
+        if (Paused || Ended)
         {
+            return;
+        }
+
+        AdvanceMonsters(tick);
+        if (Ended)
+        {
+            // The player died this tick: nothing else moves, burns or counts as elapsed.
             return;
         }
 
         var sightChanged = false;
         foreach (var creature in _creatures)
         {
-            sightChanged |= creature.AdvanceMovement(Map, tick, _events);
+            sightChanged |= creature.AdvanceMovement(Map, IsOccupied, tick, _events);
         }
 
         foreach (var creature in _creatures)
@@ -147,10 +168,12 @@ internal sealed class World
             UpdateVision();
         }
 
+        // Creatures without light step into and out of sight without the sight itself changing.
+        RefreshTarget();
         WorldTick++;
     }
 
-    public ValueList<CreatureSnapshot> SnapshotCreatures() => new(_creatures.Select(c => c.Snapshot()));
+    public ValueList<CreatureSnapshot> SnapshotCreatures() => new(_creatures.Select(c => c.Snapshot(WorldTick)));
 
     public ExploredMap SnapshotExplored() => new(Map.Width, Map.Height, ImmutableArray.Create(_explored));
 
@@ -167,6 +190,20 @@ internal sealed class World
             return;
         }
 
+        Sight = Vision.SightOf(Map, _viewer.Position, _viewer.DarkvisionFeet, Lights());
+        for (var y = 0; y < Map.Height; y++)
+        {
+            for (var x = 0; x < Map.Width; x++)
+            {
+                _explored[y * Map.Width + x] |= Sight.CanSee(new Position(x, y));
+            }
+        }
+
+        RefreshTarget();
+    }
+
+    private List<LightSource> Lights()
+    {
         var lights = new List<LightSource>();
         foreach (var creature in _creatures)
         {
@@ -176,14 +213,7 @@ internal sealed class World
             }
         }
 
-        Sight = Vision.SightOf(Map, _viewer.Position, _viewer.DarkvisionFeet, lights);
-        for (var y = 0; y < Map.Height; y++)
-        {
-            for (var x = 0; x < Map.Width; x++)
-            {
-                _explored[y * Map.Width + x] |= Sight.CanSee(new Position(x, y));
-            }
-        }
+        return lights;
     }
 
     private Creature? FindCreature(CreatureId id)

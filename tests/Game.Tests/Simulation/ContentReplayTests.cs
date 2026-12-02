@@ -110,9 +110,13 @@ public class ContentReplayTests
         var goblin = new MonsterDefinition(
             "goblin-warrior", "Goblin Warrior", 290, CreatureSize.Small, "fey (goblinoid)", 15, 10, new Dice(3, 6, 0),
             new Speeds(30, 0, 0, 0, 0), new AbilityScores(8, 15, 10, 10, 8, 8), 60, "1/4", 50, 'g',
-            new ValueList<BehaviorScript>([new NamedScript("nimble-escape")]));
+            new ValueList<BehaviorScript>([new NamedScript("nimble-escape")]))
+        {
+            Attacks = new ValueList<MonsterAttack>(
+                [new MonsterAttack("Scimitar", AttackKind.Melee, 4, 5, null, new Dice(1, 6, 2), DamageType.Slashing, new Dice(1, 4, 0))]),
+        };
 
-        Assert.Equal("0xfa96111e17cc398e", new ContentCatalog([goblin], [], []).Fingerprint.ToString());
+        Assert.Equal("0xdbaada8c92659474", new ContentCatalog([goblin], [], []).Fingerprint.ToString());
     }
 
     [Fact]

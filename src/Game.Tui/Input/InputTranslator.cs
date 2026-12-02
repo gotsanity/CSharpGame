@@ -20,7 +20,8 @@ namespace Game.Tui.Input;
 /// </para>
 /// <para>
 /// Every other bound key acts once per press, in both modes: Space toggles pause, I and F open the inventory and
-/// cast menus, and the rest send their action commands. Which key does what comes from <see cref="KeyBindings"/>.
+/// cast menus, and the rest send their action commands. Which key does what comes from <see cref="KeyBindings"/>;
+/// the keys 1 to 9 are always the <see cref="QuickBar"/>'s.
 /// </para>
 /// </remarks>
 public sealed class InputTranslator
@@ -36,7 +37,9 @@ public sealed class InputTranslator
 
     private readonly CreatureId _player;
     private readonly KeyBindings _bindings;
+    private readonly QuickBar _quickBar;
     private readonly Dictionary<KeyAction, long> _lastActionPress = [];
+    private readonly Dictionary<int, long> _lastSlotPress = [];
     private readonly HashSet<Direction> _held = [];
     private readonly HashSet<char> _down = [];
     private Direction? _chordHeading;
@@ -46,11 +49,13 @@ public sealed class InputTranslator
     /// <param name="player">The creature that movement keys move.</param>
     /// <param name="chorded">Whether to start in chord mode (the terminal reports key releases) or fallback mode.</param>
     /// <param name="bindings">Which key does what; <see cref="KeyBindings.Default"/> if omitted.</param>
-    public InputTranslator(CreatureId player, bool chorded, KeyBindings? bindings = null)
+    /// <param name="quickBar">What the quick bar keys 1 to 9 do; <see cref="QuickBar.Default"/> if omitted.</param>
+    public InputTranslator(CreatureId player, bool chorded, KeyBindings? bindings = null, QuickBar? quickBar = null)
     {
         _player = player;
         Chorded = chorded;
         _bindings = bindings ?? KeyBindings.Default;
+        _quickBar = quickBar ?? QuickBar.Default;
     }
 
     /// <summary>Whether held keys chord into diagonals. Starts as given; turns true if a key release arrives.</summary>
@@ -114,6 +119,13 @@ public sealed class InputTranslator
 
     private Translation TranslateKey(KeyInput input, long tick)
     {
+        if (QuickBar.SlotFor(input.Key) is { } slot)
+        {
+            return IsFreshPress(_lastSlotPress, slot, input.Transition, tick) && _quickBar.CommandFor(slot, _player, tick) is { } command
+                ? Translation.Of(command)
+                : Translation.Nothing;
+        }
+
         if (_bindings.ActionFor(input.Key) is not { } action)
         {
             return Translation.Unbound;
@@ -126,7 +138,7 @@ public sealed class InputTranslator
                 : TranslateFallbackMove(direction, input.Transition, tick);
         }
 
-        return IsFreshPress(action, input.Transition, tick) ? Act(action, tick) : Translation.Nothing;
+        return IsFreshPress(_lastActionPress, action, input.Transition, tick) ? Act(action, tick) : Translation.Nothing;
     }
 
     /// <summary>
@@ -220,7 +232,9 @@ public sealed class InputTranslator
     }
 
     /// <summary>Whether a key event is a new press rather than a release or key repeat.</summary>
-    private bool IsFreshPress(KeyAction action, KeyTransition transition, long tick)
+    /// <param name="lastPress">When each action (or quick bar slot) was last pressed, for fallback mode's repeat detection.</param>
+    private bool IsFreshPress<TKey>(Dictionary<TKey, long> lastPress, TKey action, KeyTransition transition, long tick)
+        where TKey : notnull
     {
         if (transition != KeyTransition.Down)
         {
@@ -232,8 +246,8 @@ public sealed class InputTranslator
             return true;
         }
 
-        var isRepeat = _lastActionPress.TryGetValue(action, out var last) && tick - last < ActionRepeatTicks;
-        _lastActionPress[action] = tick;
+        var isRepeat = lastPress.TryGetValue(action, out var last) && tick - last < ActionRepeatTicks;
+        lastPress[action] = tick;
         return !isRepeat;
     }
 

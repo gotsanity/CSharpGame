@@ -35,14 +35,20 @@ public class ContentRunTests
     }
 
     [Fact]
-    public void The_monster_stands_still_while_the_world_runs()
+    public void The_monster_closes_in_on_the_player_it_can_see()
     {
-        var run = Run.Create(7, setup: null, Content);
-        var before = run.Snapshot().Creatures.Single(c => c.MonsterId is not null);
+        // Seed 162 puts the monster in the player's sight at the start (floors are generated, so on most seeds it
+        // starts in another room).
+        var run = Run.Create(162, setup: null, Content);
+        Assert.NotEmpty(run.Snapshot().VisibleCreatures);
+        static int Gap(RunSnapshot s) =>
+            Math.Max(Math.Abs(s.Player.Position.X - Monster(s).Position.X), Math.Abs(s.Player.Position.Y - Monster(s).Position.Y));
+        static CreatureSnapshot Monster(RunSnapshot s) => s.Creatures.Single(c => c.MonsterId is not null);
+        var before = Gap(run.Snapshot());
 
-        run.Advance(10 * Run.TicksPerSecond);
+        run.Advance(2 * Run.TicksPerSecond);
 
-        Assert.Equal(before.Position, run.Snapshot().Creatures.Single(c => c.MonsterId is not null).Position);
+        Assert.True(Gap(run.Snapshot()) < before, "the monster did not close in");
     }
 
     [Fact]
@@ -63,7 +69,15 @@ public class ContentRunTests
         var with = Run.Create(2026, setup: null, Content).Snapshot();
 
         Assert.Equal(without.Map, with.Map);
-        Assert.Equal(without.Player, with.Player);
+
+        // The player's gear, and so its hit points, AC and attack, does come from the content; nothing else about it does.
+        var player = with.Player with
+        {
+            HitPoints = without.Player.HitPoints,
+            MaxHitPoints = without.Player.MaxHitPoints,
+            ArmorClass = without.Player.ArmorClass,
+        };
+        Assert.Equal(without.Player, player);
     }
 
     [Fact]
@@ -118,7 +132,7 @@ public class ContentRunTests
     [Fact]
     public void Taking_the_stairs_leaves_the_monsters_of_the_floor_above_behind()
     {
-        var run = Run.Create(2026, setup: null, Content);
+        var run = Run.Create(2026, setup: null, Walker.Harmless(Content));
         Assert.Equal(2, run.Snapshot().Creatures.Count);
         Walker.WalkTo(run, run.Snapshot().Stairs!.Value);
 
@@ -128,7 +142,7 @@ public class ContentRunTests
         var snapshot = run.Snapshot();
         Assert.Equal(2, snapshot.FloorNumber);
         Assert.Equal(run.PlayerId, Assert.Single(snapshot.Creatures).Id);
-        Assert.Equal(snapshot, Run.Replay(run.Record(), Content).Snapshot());
+        Assert.Equal(snapshot, Run.Replay(run.Record(), Walker.Harmless(Content)).Snapshot());
     }
 
     private static ContentCatalog LoadStarterContent()
