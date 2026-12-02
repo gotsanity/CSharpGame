@@ -17,23 +17,20 @@ public sealed class Run
     private const int PlayerSpeedFeet = 30;
 
     private readonly ulong _seed;
-    private readonly TileMap _map;
-    // Kept in id order, so every per-tick pass over creatures runs in a stable order (ADR-0003).
-    private readonly List<Creature> _creatures = [];
+    private readonly World _world;
     private readonly SortedDictionary<long, List<Command>> _pending = [];
     private readonly List<GameEvent> _events = [];
     private readonly List<Command> _inputLog = [];
     private long _tick;
-    private long _worldTick;
-    private bool _paused;
 
     private Run(ulong seed)
     {
         _seed = seed;
         var random = new GameRandom(seed);
-        _map = TileMap.Room(width: random.NextInt(15, 41), height: random.NextInt(8, 21));
-        var start = new Position(random.NextInt(1, _map.Width - 1), random.NextInt(1, _map.Height - 1));
-        PlayerId = AddCreature(start, PlayerSpeedFeet).Id;
+        var map = TileMap.Room(width: random.NextInt(15, 41), height: random.NextInt(8, 21));
+        var start = new Position(random.NextInt(1, map.Width - 1), random.NextInt(1, map.Height - 1));
+        _world = new World(map, _events);
+        PlayerId = _world.AddCreature(start, PlayerSpeedFeet).Id;
     }
 
     public static Run Create(ulong seed) => new(seed);
@@ -50,11 +47,15 @@ public sealed class Run
     /// </summary>
     public IReadOnlyList<Command> InputLog => _inputLog;
 
-    /// <summary>Queue a command. Its tick must not already have been processed.</summary>
+    /// <summary>
+    /// Queue a command. Throws, and queues nothing, if its tick has already been processed or it cannot
+    /// apply (for example, it names a creature that does not exist).
+    /// </summary>
     public void Submit(Command command)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentOutOfRangeException.ThrowIfLessThan(command.Tick, _tick, nameof(command));
+        command.Validate(_world);
 
         if (!_pending.TryGetValue(command.Tick, out var commands))
         {
@@ -74,64 +75,20 @@ public sealed class Run
     }
 
     public RunSnapshot Snapshot() =>
-        new(_seed, _tick, _worldTick, _paused, _map, PlayerId, new ValueList<CreatureSnapshot>(_creatures.Select(c => c.Snapshot())));
-
-    private Creature AddCreature(Position position, int speedFeet)
-    {
-        var creature = new Creature(new CreatureId(_creatures.Count + 1), position, speedFeet);
-        _creatures.Add(creature);
-        return creature;
-    }
-
-    private Creature CreatureWith(CreatureId id) => _creatures.Single(c => c.Id == id);
+        new(_seed, _tick, _world.WorldTick, _world.Paused, _world.Map, PlayerId, _world.SnapshotCreatures());
 
     private void Step()
     {
-        ApplyCommandsFor(_tick);
-        if (!_paused)
+        if (_pending.Remove(_tick, out var commands))
         {
-            AdvanceWorld();
-        }
-
-        _tick++;
-    }
-
-    /// <summary>Moves the world on by one tick. Nothing here runs while the world is paused.</summary>
-    private void AdvanceWorld()
-    {
-        foreach (var creature in _creatures)
-        {
-            creature.AdvanceMovement(_map, _tick, _events);
-        }
-
-        _worldTick++;
-    }
-
-    private void ApplyCommandsFor(long tick)
-    {
-        if (!_pending.Remove(tick, out var commands))
-        {
-            return;
-        }
-
-        foreach (var command in commands)
-        {
-            _inputLog.Add(command);
-            switch (command)
+            foreach (var command in commands)
             {
-                case MoveCommand move:
-                    CreatureWith(move.Creature).Heading = move.Direction;
-                    break;
-                case StopCommand stop:
-                    CreatureWith(stop.Creature).Heading = null;
-                    break;
-                case TogglePauseCommand:
-                    _paused = !_paused;
-                    _events.Add(_paused ? new WorldPaused(tick) : new WorldResumed(tick));
-                    break;
-                default:
-                    throw new ArgumentException($"Unknown command {command.GetType().Name}.", nameof(command));
+                _inputLog.Add(command);
+                command.ApplyTo(_world);
             }
         }
+
+        _world.Advance(_tick);
+        _tick++;
     }
 }

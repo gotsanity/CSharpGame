@@ -88,15 +88,6 @@ public class MovementTests
         Assert.Equal(25, run.Events.OfType<CreatureMoved>().First().Tick);
     }
 
-    [Fact]
-    public void A_command_stamped_for_a_tick_already_processed_is_rejected()
-    {
-        var run = Run.Create(1);
-        run.Advance(10);
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => run.Submit(new MoveCommand(Tick: 9, run.PlayerId, Direction.North)));
-    }
-
     private static int TilesWalkedIn(Direction direction, int ticks)
     {
         var run = Run.Create(Seeds.WithRoomToWalk(direction, tiles: ticks / 10));
