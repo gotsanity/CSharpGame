@@ -66,7 +66,10 @@ public sealed record SpecialRoom(int Room, RoomRole Role, TileRect Bounds);
 /// <param name="Position">The tile the creature stands on.</param>
 /// <param name="SpeedFeet">Walking speed in feet per 6-second round.</param>
 /// <param name="Heading">The direction of the held move, or null when standing still.</param>
-/// <param name="MovementBudget">Progress toward the next step, in foot-ticks out of <see cref="StepCost"/>.</param>
+/// <param name="MovementBudget">
+/// Progress toward the next step, in foot-ticks out of <see cref="StepCost"/>; below zero while paying off a step
+/// into difficult terrain.
+/// </param>
 /// <param name="DarkvisionFeet">How far its darkvision reaches, in feet; 0 for none.</param>
 /// <param name="TorchTicksLeft">World ticks of light left in its torch; 0 when it carries no lit torch.</param>
 public sealed record CreatureSnapshot(
@@ -81,7 +84,7 @@ public sealed record CreatureSnapshot(
     /// <summary>
     /// What one 5-ft step costs, in foot-ticks. A creature earns its speed (ft per round) every tick, and a step
     /// costs 5 ft times the 60 ticks in a round, so movement stays in integers: at 30 ft a step takes 10 ticks.
-    /// Diagonal steps cost the same 5 ft.
+    /// Diagonal steps cost the same 5 ft. A step into difficult terrain costs twice this.
     /// </summary>
     public const int StepCost = 5 * Run.TicksPerRound;
 

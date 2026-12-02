@@ -65,7 +65,7 @@ public static class SightProse
 
     private static string? AreaSentence(RunSnapshot snapshot)
     {
-        var floor = SeenTiles(snapshot).Where(p => snapshot.Map[p] == Tile.Floor).ToList();
+        var floor = SeenTiles(snapshot).Where(p => snapshot.Map[p].IsWalkable()).ToList();
         if (floor.Count <= 1)
         {
             return null;
@@ -90,7 +90,7 @@ public static class SightProse
                 at = at.Step(direction);
                 steps++;
             }
-            while (snapshot.Map[at] == Tile.Floor && snapshot.Sight.CanSee(at));
+            while (snapshot.Map[at].IsWalkable() && snapshot.Sight.CanSee(at));
 
             if (!snapshot.Sight.CanSee(at))
             {

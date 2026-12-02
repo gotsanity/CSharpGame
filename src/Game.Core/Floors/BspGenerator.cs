@@ -1,3 +1,5 @@
+using static Game.Core.FloorGeometry;
+
 namespace Game.Core;
 
 /// <summary>
@@ -23,8 +25,6 @@ internal sealed class BspGenerator : IRoomGenerator
     // Leaves no bigger than this sometimes stop splitting early, so room sizes vary.
     private const int SmallLeafWidth = 20;
     private const int SmallLeafHeight = 12;
-
-    private static readonly Direction[] Steps = [Direction.East, Direction.North, Direction.South, Direction.West];
 
     public RoomLayout? Build(GameRandom random)
     {
@@ -231,7 +231,7 @@ internal sealed class BspGenerator : IRoomGenerator
                     : new RoomEdge(east.Id, west.Id, eastDoorway, westDoorway);
             }
 
-            foreach (var direction in Steps)
+            foreach (var direction in OrthogonalSteps)
             {
                 var next = position.Step(direction);
                 if (!cameFrom.ContainsKey(next) && Open(next))
@@ -243,22 +243,6 @@ internal sealed class BspGenerator : IRoomGenerator
         }
 
         return null;
-    }
-
-    private static bool Overlaps(int start1, int end1, int start2, int end2) => Math.Min(end1, end2) > Math.Max(start1, start2);
-
-    /// <summary>Whether two leaves share a stretch of border at least one tile long.</summary>
-    private static bool Touch(TileRect a, TileRect b) =>
-        ((a.Right == b.X || b.Right == a.X) && Overlaps(a.Y, a.Bottom, b.Y, b.Bottom))
-        || ((a.Bottom == b.Y || b.Bottom == a.Y) && Overlaps(a.X, a.Right, b.X, b.Right));
-
-    private static void Shuffle<T>(List<T> items, GameRandom random)
-    {
-        for (var i = items.Count - 1; i > 0; i--)
-        {
-            var j = random.NextInt(0, i + 1);
-            (items[i], items[j]) = (items[j], items[i]);
-        }
     }
 
     /// <summary>

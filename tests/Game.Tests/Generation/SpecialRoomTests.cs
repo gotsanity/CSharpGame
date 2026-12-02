@@ -148,7 +148,7 @@ public class SpecialRoomTests
 
             var room = safe[0];
             Assert.Equal(1, floor.Rooms.Edges.Count(e => e.A == room || e.B == room));
-            Assert.Single(Openings(floor.Tiles, floor.Rooms.Rooms[room]));
+            Assert.Single(Openings(floor, floor.Rooms.Rooms[room]));
             Assert.NotEqual(floor.StartRoom, room);
             Assert.NotEqual(floor.StairsRoom, room);
 
@@ -254,7 +254,7 @@ public class SpecialRoomTests
             foreach (var direction in Enum.GetValues<Direction>())
             {
                 var next = position.Step(direction);
-                if (tiles[next] == Tile.Floor && !blocked.Contains(next) && seen.Add(next))
+                if (tiles[next].IsWalkable() && !blocked.Contains(next) && seen.Add(next))
                 {
                     frontier.Enqueue(next);
                 }

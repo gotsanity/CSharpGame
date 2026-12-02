@@ -1,6 +1,6 @@
 namespace Game.Core;
 
-/// <summary>Which algorithm lays out a floor. MST rooms (#7) and cellular-automata caves (#8) join BSP here.</summary>
+/// <summary>Which algorithm lays out a floor: BSP or MST rooms, or caves.</summary>
 public enum GeneratorType
 {
     /// <summary>Binary space partitioning: rooms in the leaves of a recursive split, joined along the split tree.</summary>
@@ -8,6 +8,12 @@ public enum GeneratorType
 
     /// <summary>Rooms scattered over the map, joined along the minimum spanning tree of their Delaunay triangulation.</summary>
     Mst,
+
+    /// <summary>
+    /// Cellular-automata caves: irregular chambers grown by smoothing random rock, joined by narrow passages. Its
+    /// rooms are the chambers. Not room-based, so never used for floor 10.
+    /// </summary>
+    Cave,
 }
 
 /// <summary>A generated floor: the tile grid, the room graph, and where the player starts and the stairs down are.</summary>
@@ -43,11 +49,15 @@ public sealed record FloorMap(
 public sealed record RoomGraph(ValueList<Room> Rooms, ValueList<RoomEdge> Edges);
 
 /// <param name="Id">The room's index in its graph.</param>
-/// <param name="Bounds">The room's floor tiles, inside its walls.</param>
+/// <param name="Bounds">
+/// The room's floor tiles, inside its walls; always clear floor. A cave chamber's floor is irregular, so its bounds
+/// are the largest rectangle of clear floor inside it, and the rest of the chamber lies around them.
+/// </param>
 /// <param name="Area">
 /// The region of the map the generator gave the room. For BSP it is the room's leaf of the split, and two rooms are
 /// adjacent, and may be joined by a corridor, when their areas touch. For MST it is the room with its walls and a
-/// ring of free tiles, no two areas overlap, and rooms are adjacent when their centres are Delaunay neighbours.
+/// ring of free tiles, no two areas overlap, and rooms are adjacent when their centres are Delaunay neighbours. For
+/// caves it is the zone the chamber grew in, and chambers are adjacent when their zones touch.
 /// </param>
 public sealed record Room(int Id, TileRect Bounds, TileRect Area);
 

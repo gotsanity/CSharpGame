@@ -9,7 +9,7 @@ namespace Game.Core;
 /// allows, so a corridor never touches a third room's floor or another corridor, even diagonally. Each
 /// corridor's tiles therefore join exactly the two rooms of its edge, through one doorway in each room's wall.
 /// </remarks>
-internal sealed class RoomLayout
+internal class RoomLayout
 {
     private readonly Tile[] _tiles;
 
@@ -66,6 +66,60 @@ internal sealed class RoomLayout
     }
 
     /// <summary>
+    /// Adds a room whose floor is an irregular chamber rather than its bounds, and carves that floor. The tiles
+    /// around the chamber, diagonals included, are its wall, which corridors keep out of as they do a room's.
+    /// </summary>
+    /// <param name="room">The room, whose bounds lie inside <paramref name="floor"/>.</param>
+    /// <param name="floor">Every floor tile of the chamber.</param>
+    public void AddChamber(Room room, IReadOnlyCollection<Position> floor)
+    {
+        if (room.Id != Rooms.Count)
+        {
+            throw new ArgumentException("Rooms are added in id order.", nameof(room));
+        }
+
+        var tiles = floor.ToHashSet();
+        for (var y = room.Bounds.Y; y < room.Bounds.Bottom; y++)
+        {
+            for (var x = room.Bounds.X; x < room.Bounds.Right; x++)
+            {
+                if (!tiles.Contains(new Position(x, y)))
+                {
+                    throw new ArgumentException("A chamber's bounds must lie inside its floor.", nameof(room));
+                }
+            }
+        }
+
+        Rooms.Add(room);
+        foreach (var position in floor)
+        {
+            CheckInside(position);
+            _tiles[Index(position)] = Tile.Floor;
+            for (var dy = -1; dy <= 1; dy++)
+            {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    var near = new Position(position.X + dx, position.Y + dy);
+                    CheckInside(near);
+                    _rooms[Index(near)] = true;
+                }
+            }
+        }
+    }
+
+    /// <summary>Strews rubble on a room's floor tile, making it difficult terrain.</summary>
+    public void PlaceRubble(Position position)
+    {
+        CheckInside(position);
+        if (_tiles[Index(position)] != Tile.Floor || _corridors[Index(position)])
+        {
+            throw new InvalidOperationException($"Rubble goes on room floor, and {position} is not.");
+        }
+
+        _tiles[Index(position)] = Tile.Rubble;
+    }
+
+    /// <summary>
     /// Whether a corridor may run through <paramref name="position"/>: inside the outer wall, clear of every room
     /// and its walls, and with no other corridor on it or any of the eight tiles around it.
     /// </summary>
@@ -94,7 +148,8 @@ internal sealed class RoomLayout
 
     public TileMap ToTileMap() => TileMap.FromTiles(Width, Height, _tiles);
 
-    private bool IsClearOfCorridors(Position position)
+    /// <summary>Whether no corridor is on <paramref name="position"/> or any of the eight tiles around it.</summary>
+    public bool IsClearOfCorridors(Position position)
     {
         for (var dy = -1; dy <= 1; dy++)
         {
@@ -126,7 +181,10 @@ internal sealed class RoomLayout
     private int Index(Position position) => position.Y * Width + position.X;
 }
 
-/// <summary>A floor generator that lays out rooms joined in a tree (BSP or MST), for the shared loop and placement steps.</summary>
+/// <summary>
+/// A floor generator that lays out rooms joined in a tree (BSP, MST, or cave chambers), for the shared loop and
+/// placement steps.
+/// </summary>
 internal interface IRoomGenerator
 {
     /// <summary>

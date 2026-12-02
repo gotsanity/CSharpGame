@@ -1,3 +1,5 @@
+using static Game.Core.FloorGeometry;
+
 namespace Game.Core;
 
 /// <summary>The floor generation seam: a seed, a floor number and a generator type in, a floor map out.</summary>
@@ -24,6 +26,7 @@ public static class FloorGeneration
         {
             GeneratorType.Bsp => new BspGenerator(),
             GeneratorType.Mst => new MstGenerator(),
+            GeneratorType.Cave => new CaveGenerator(),
             _ => throw new ArgumentOutOfRangeException(nameof(generator), generator, "Not a generator type."),
         };
 
@@ -207,7 +210,7 @@ public static class FloorGeneration
         return all;
     }
 
-    /// <summary>Whether <paramref name="to"/> can be reached from <paramref name="from"/> over floor tiles by orthogonal steps.</summary>
+    /// <summary>Whether <paramref name="to"/> can be reached from <paramref name="from"/> over walkable tiles by orthogonal steps.</summary>
     private static bool Reachable(TileMap tiles, Position from, Position to)
     {
         var seen = new bool[tiles.Width * tiles.Height];
@@ -223,7 +226,7 @@ public static class FloorGeneration
             foreach (var direction in (ReadOnlySpan<Direction>)[Direction.North, Direction.East, Direction.South, Direction.West])
             {
                 var next = position.Step(direction);
-                if (tiles[next] == Tile.Floor && !seen[next.Y * tiles.Width + next.X])
+                if (tiles[next].IsWalkable() && !seen[next.Y * tiles.Width + next.X])
                 {
                     seen[next.Y * tiles.Width + next.X] = true;
                     frontier.Enqueue(next);
@@ -236,13 +239,4 @@ public static class FloorGeneration
 
     private static Position AnyTileIn(TileRect rect, GameRandom random) =>
         new(random.NextInt(rect.X, rect.Right), random.NextInt(rect.Y, rect.Bottom));
-
-    private static void Shuffle<T>(List<T> items, GameRandom random)
-    {
-        for (var i = items.Count - 1; i > 0; i--)
-        {
-            var j = random.NextInt(0, i + 1);
-            (items[i], items[j]) = (items[j], items[i]);
-        }
-    }
 }

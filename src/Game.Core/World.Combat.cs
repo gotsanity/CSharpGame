@@ -153,7 +153,7 @@ internal sealed partial class World
     }
 
     /// <summary>
-    /// The direction of the free floor tile that brings <paramref name="from"/> closest to <paramref name="to"/>:
+    /// The direction of the free walkable tile that brings <paramref name="from"/> closest to <paramref name="to"/>:
     /// fewest steps, then straightest line, then the first direction in enum order. Null if no step gets closer.
     /// Pathfinding around obstacles comes with monster AI (#28).
     /// </summary>
@@ -164,7 +164,7 @@ internal sealed partial class World
         foreach (var direction in Enum.GetValues<Direction>())
         {
             var next = from.Step(direction);
-            if (_blocking[next] != Tile.Floor || IsOccupied(next))
+            if (!_blocking[next].IsWalkable() || IsOccupied(next))
             {
                 continue;
             }

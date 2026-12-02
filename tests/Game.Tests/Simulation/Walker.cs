@@ -22,8 +22,9 @@ internal static class Walker
     }
 
     /// <summary>
-    /// Walks the player to <paramref name="target"/> along a shortest 8-way path over floor tiles and open doors, stopping on it.
-    /// Each step is a move pressed and released, then the 10 ticks a 30-ft creature needs before its next step.
+    /// Walks the player to <paramref name="target"/> along a shortest 8-way path over walkable tiles and open doors,
+    /// stopping on it. Each step is a move pressed and released, then the 10 ticks a 30-ft creature needs before its
+    /// next step, or 20 after a step into difficult terrain.
     /// The path is worked out afresh before each step around the other living creatures, which block movement;
     /// when they block every way, the player waits a moment.
     /// </summary>
@@ -41,6 +42,10 @@ internal static class Walker
             }
 
             run.Advance(10);
+            if (run.Snapshot().Player.MovementBudget < 0)
+            {
+                run.Advance(10);
+            }
         }
     }
 
@@ -55,7 +60,7 @@ internal static class Walker
             foreach (var direction in Enum.GetValues<Direction>())
             {
                 var next = position.Step(direction);
-                if (snapshot.Map[next] == Tile.Floor && !shut.Contains(next) && seen.Add(next))
+                if (snapshot.Map[next].IsWalkable() && !shut.Contains(next) && seen.Add(next))
                 {
                     frontier.Enqueue(next);
                 }
@@ -82,7 +87,7 @@ internal static class Walker
             foreach (var direction in Enum.GetValues<Direction>())
             {
                 var next = position.Step(direction);
-                if (map[next] == Tile.Floor && !blocked.Contains(next) && seen.Add(next))
+                if (map[next].IsWalkable() && !blocked.Contains(next) && seen.Add(next))
                 {
                     cameFrom[next] = (position, direction);
                     frontier.Enqueue(next);

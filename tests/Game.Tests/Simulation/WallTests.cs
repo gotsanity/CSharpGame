@@ -28,9 +28,9 @@ public class WallTests
         run.Advance(1_000);
 
         var snapshot = run.Snapshot();
-        Assert.Equal(Tile.Floor, snapshot.Map[snapshot.Player.Position]);
+        Assert.True(snapshot.Map[snapshot.Player.Position].IsWalkable());
         Assert.Equal(Tile.Wall, snapshot.Map[snapshot.Player.Position.Step(direction)]);
-        Assert.All(run.Events.OfType<CreatureMoved>(), moved => Assert.Equal(Tile.Floor, snapshot.Map[moved.To]));
+        Assert.All(run.Events.OfType<CreatureMoved>(), moved => Assert.True(snapshot.Map[moved.To].IsWalkable()));
         var blocked = Assert.Single(run.Events.OfType<CreatureBlocked>());
         Assert.Equal(direction, blocked.Direction);
         Assert.Equal(snapshot.Player.Position, blocked.At);

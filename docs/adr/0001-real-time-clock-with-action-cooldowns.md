@@ -18,6 +18,7 @@ We considered these options:
 - **The round:** one SRD round is 6 real seconds.
   - Movement is continuous, at the creature's speed per 6 seconds.
   - *Amendment (2026-12-02):* **a move from rest steps immediately**, on its first tick, and then once per step's worth of speed (every 10 ticks at 30 ft). A creature banks at most one step while standing still, so stopping and moving again never beats its speed.
+  - *Amendment (2026-12-02):* **a step into difficult terrain costs 10 ft instead of 5** (SRD 5.2.1). The step is taken as soon as a normal step is paid for, and the extra 5 ft is owed: the movement budget goes below zero, and the next step waits until it is paid off. So a 30-ft creature crosses rubble one tile every 20 ticks, its first step from rest is still immediate, and stopping on difficult terrain does not skip the debt. Only the tile entered counts; leaving difficult terrain costs the usual 5 ft.
   - The action and the bonus action each have their own independent 6-second cooldown.
   - The reaction refreshes every 6 seconds and triggers automatically.
   - Extra Attack spreads its attacks across the action cooldown.
