@@ -11,3 +11,6 @@ public sealed record MoveCommand(long Tick, Direction Direction) : Command(Tick)
 
 /// <summary>Stop a held move.</summary>
 public sealed record StopCommand(long Tick) : Command(Tick);
+
+/// <summary>Freeze the world if it is running, or resume it if it is paused.</summary>
+public sealed record TogglePauseCommand(long Tick) : Command(Tick);

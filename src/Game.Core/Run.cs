@@ -6,7 +6,9 @@ namespace Game.Core;
 /// </summary>
 /// <remarks>
 /// Ticks are 1/10 s. <see cref="Advance"/> processes ticks in order; processing tick T first applies
-/// every command stamped T, then moves the world on by one tick.
+/// every command stamped T, then, unless the world is paused, moves the world on by one tick.
+/// The clock itself (<see cref="RunSnapshot.Tick"/>) keeps counting while paused, so commands such as
+/// unpause can still be stamped against real time.
 /// </remarks>
 public sealed class Run
 {
@@ -29,6 +31,7 @@ public sealed class Run
     private int _playerMovementBudget = StepCost;
     private long _tick;
     private long _worldTick;
+    private bool _paused;
 
     private Run(ulong seed)
     {
@@ -67,12 +70,22 @@ public sealed class Run
     }
 
     public RunSnapshot Snapshot() =>
-        new(_seed, _tick, _worldTick, Paused: false, _map, new CreatureSnapshot(_playerPosition, PlayerSpeedFeet));
+        new(_seed, _tick, _worldTick, _paused, _map, new CreatureSnapshot(_playerPosition, PlayerSpeedFeet));
 
     private void Step()
     {
         ApplyCommandsFor(_tick);
+        if (!_paused)
+        {
+            AdvanceWorld();
+        }
 
+        _tick++;
+    }
+
+    /// <summary>Moves the world on by one tick. Nothing here runs while the world is paused.</summary>
+    private void AdvanceWorld()
+    {
         _playerMovementBudget = Math.Min(StepCost, _playerMovementBudget + PlayerSpeedFeet);
         if (_playerHeading is { } heading && _playerMovementBudget >= StepCost)
         {
@@ -93,7 +106,6 @@ public sealed class Run
         }
 
         _worldTick++;
-        _tick++;
     }
 
     private void ApplyCommandsFor(long tick)
@@ -112,6 +124,10 @@ public sealed class Run
                     break;
                 case StopCommand:
                     _playerHeading = null;
+                    break;
+                case TogglePauseCommand:
+                    _paused = !_paused;
+                    _events.Add(_paused ? new WorldPaused(tick) : new WorldResumed(tick));
                     break;
                 default:
                     throw new ArgumentException($"Unknown command {command.GetType().Name}.", nameof(command));

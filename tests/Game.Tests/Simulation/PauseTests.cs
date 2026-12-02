@@ -1,0 +1,59 @@
+using Game.Core;
+
+namespace Game.Tests.Simulation;
+
+public class PauseTests
+{
+    [Fact]
+    public void While_paused_advancing_the_clock_changes_no_world_state()
+    {
+        var run = Run.Create(Seeds.WithRoomToWalk(Direction.East, tiles: 6));
+        run.Submit(new MoveCommand(Tick: 0, Direction.East));
+        run.Submit(new TogglePauseCommand(Tick: 15));
+        run.Advance(16);
+        var atPause = run.Snapshot();
+        var eventsAtPause = run.Events.Count;
+
+        run.Advance(200);
+
+        var later = run.Snapshot();
+        Assert.True(later.Paused);
+        Assert.Equal(216, later.Tick);
+        Assert.Equal(atPause with { Tick = later.Tick }, later);
+        Assert.Equal(eventsAtPause, run.Events.Count);
+    }
+
+    [Fact]
+    public void Unpausing_resumes_the_world_where_it_left_off()
+    {
+        var run = Run.Create(Seeds.WithRoomToWalk(Direction.East, tiles: 6));
+        run.Submit(new MoveCommand(Tick: 0, Direction.East));
+        run.Submit(new TogglePauseCommand(Tick: 15));
+        run.Submit(new TogglePauseCommand(Tick: 100));
+
+        run.Advance(130);
+
+        var snapshot = run.Snapshot();
+        Assert.False(snapshot.Paused);
+        Assert.Equal(130 - 85, snapshot.WorldTick);
+        // Steps at ticks 0 and 10; ticks 11-14 bank 4 of the 10 world ticks the next step needs; ticks 15-99
+        // are frozen; the held move carries on and the remaining 6 world ticks run 100-105.
+        Assert.Equal(
+            [0L, 10L, 105L, 115L, 125L],
+            run.Events.OfType<PlayerMoved>().Select(e => e.Tick));
+    }
+
+    [Fact]
+    public void Pausing_and_unpausing_are_reported_as_events()
+    {
+        var run = Run.Create(1);
+        run.Submit(new TogglePauseCommand(Tick: 3));
+        run.Submit(new TogglePauseCommand(Tick: 8));
+
+        run.Advance(10);
+
+        Assert.Equal(
+            [new WorldPaused(3), new WorldResumed(8)],
+            run.Events.Where(e => e is WorldPaused or WorldResumed));
+    }
+}
