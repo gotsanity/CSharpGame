@@ -22,14 +22,12 @@ public sealed class Run
     private readonly List<GameEvent> _events = [];
     private readonly List<Command> _inputLog = [];
     private readonly IReadOnlyList<GameEvent> _eventsView;
-    private readonly IReadOnlyList<Command> _inputLogView;
     private long _tick;
 
     private Run(ulong seed)
     {
         _seed = seed;
         _eventsView = _events.AsReadOnly();
-        _inputLogView = _inputLog.AsReadOnly();
         var random = new GameRandom(seed);
         var map = TileMap.Room(width: random.NextInt(15, 41), height: random.NextInt(8, 21));
         var start = new Position(random.NextInt(1, map.Width - 1), random.NextInt(1, map.Height - 1));
@@ -38,6 +36,30 @@ public sealed class Run
     }
 
     public static Run Create(ulong seed) => new(seed);
+
+    /// <summary>Rebuilds a run from its record alone: same seed, same commands, advanced to the same tick.</summary>
+    public static Run Replay(RunRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.Commands.Any(c => c.Tick >= record.FinalTick))
+        {
+            throw new ArgumentException("Every recorded command must apply before the record's final tick.", nameof(record));
+        }
+
+        var run = Create(record.Seed);
+        foreach (var command in record.Commands)
+        {
+            run.Submit(command);
+        }
+
+        // The final tick can be any size a run reached; advance in int-sized chunks.
+        while (run._tick < record.FinalTick)
+        {
+            run.Advance((int)Math.Min(int.MaxValue, record.FinalTick - run._tick));
+        }
+
+        return run;
+    }
 
     /// <summary>The player's creature.</summary>
     public CreatureId PlayerId { get; }
@@ -57,10 +79,10 @@ public sealed class Run
     }
 
     /// <summary>
-    /// Every command applied so far, in the order it applied. Submitting this log to a new run with the
-    /// same seed replays this one exactly (ADR-0003).
+    /// The seed, every command applied so far in the order it applied, and the current tick: enough for
+    /// <see cref="Replay"/> to reproduce this run exactly (ADR-0003). Commands queued for later ticks are not included.
     /// </summary>
-    public IReadOnlyList<Command> InputLog => _inputLogView;
+    public RunRecord Record() => new(_seed, new ValueList<Command>(_inputLog), _tick);
 
     /// <summary>
     /// Queue a command. Throws, and queues nothing, if its tick has already been processed or it cannot

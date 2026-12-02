@@ -41,7 +41,7 @@ public class CommandValidationTests
         // The tick still processes cleanly: the valid move applies and nothing of the rejected ones does.
         run.Advance(1);
 
-        Assert.Equal([new MoveCommand(0, run.PlayerId, Direction.East)], run.InputLog);
+        Assert.Equal([new MoveCommand(0, run.PlayerId, Direction.East)], run.Record().Commands);
         Assert.Single(run.Events.OfType<CreatureMoved>());
     }
 }
