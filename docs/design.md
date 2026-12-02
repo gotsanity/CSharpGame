@@ -81,6 +81,7 @@ All bindings can be changed in `keybindings.json`, in the user config folder (`%
 | `R` | Rest |
 | `T` | Take the stairs |
 | `Tab` | Cycle targets |
+| `Y` | Attack the current target with the readied weapon (until the quick bar arrives) |
 | `Space` | Pause |
 | `1`–`9` | Quick bar slots (assigned by the player) |
 

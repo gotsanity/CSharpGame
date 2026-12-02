@@ -17,11 +17,12 @@ internal sealed class GameWindow : Window
 {
     private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(25);
     private const int ProseHeight = 4;
+    private const int LogHeight = 5;
+    private const int CooldownBarWidth = 10;
 
     private readonly IApplication _app;
     private readonly Run _run;
     private const int FlashTicks = 5 * Run.TicksPerSecond;
-    private const int MessageTicks = 3 * Run.TicksPerSecond;
 
     private readonly InputTranslator _input;
     private readonly KeyBindings _bindings;
@@ -33,10 +34,10 @@ internal sealed class GameWindow : Window
     private readonly MapView _map;
     private readonly Label _prose;
     private readonly Label _status;
-    private readonly Label _message;
+    private readonly CombatLogView _log;
     private readonly object? _frameTimer;
     private int _eventCursor;
-    private long _messageUntilTick;
+    private bool _deathShown;
 
     public GameWindow(IApplication app, Run run, KeyBindings bindings, bool chorded)
     {
@@ -50,10 +51,10 @@ internal sealed class GameWindow : Window
         var snapshot = run.Snapshot();
         _prose = new Label { X = 0, Y = 0, Width = Dim.Fill(), Height = ProseHeight, Text = SightProse.Describe(snapshot) };
         _prose.TextFormatter.WordWrap = true;
-        _map = new MapView(snapshot) { X = 0, Y = Pos.Bottom(_prose), Width = Dim.Fill(), Height = Dim.Fill(2) };
-        _message = new Label { X = 0, Y = Pos.AnchorEnd(2), Width = Dim.Fill(), Text = "" };
+        _map = new MapView(snapshot) { X = 0, Y = Pos.Bottom(_prose), Width = Dim.Fill(), Height = Dim.Fill(LogHeight + 1) };
+        _log = new CombatLogView { X = 0, Y = Pos.AnchorEnd(LogHeight + 1), Width = Dim.Fill(), Height = LogHeight };
         _status = new Label { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(), Text = StatusText(snapshot) };
-        Add(_prose, _map, _message, _status);
+        Add(_prose, _map, _log, _status);
 
         app.Keyboard.KeyDown += OnKeyDown;
         app.Keyboard.KeyUp += OnKeyUp;
@@ -173,32 +174,43 @@ internal sealed class GameWindow : Window
             }
         }
 
-        ShowLatestMessage(after.Tick);
+        if (LogNewEvents(after) is { } ended && !_deathShown)
+        {
+            _deathShown = true;
+            ShowDeathScreen(after, ended);
+            return false;
+        }
+
         return true;
     }
 
-    /// <summary>
-    /// Shows the newest event worth telling for <see cref="MessageTicks"/> of real time (the run's tick counts on
-    /// while paused), then clears the line.
-    /// </summary>
-    private void ShowLatestMessage(long tick)
+    /// <summary>Adds a log line for every new event worth telling. Returns the run's end, if it ended.</summary>
+    private RunEnded? LogNewEvents(RunSnapshot snapshot)
     {
         var events = _run.EventsSince(_eventCursor);
         _eventCursor += events.Count;
-        for (var i = events.Count - 1; i >= 0; i--)
+        RunEnded? ended = null;
+        foreach (var gameEvent in events)
         {
-            if (MessageText.For(events[i]) is { } text)
+            if (CombatProse.For(gameEvent, snapshot) is { } line)
             {
-                _message.Text = $" {text}";
-                _messageUntilTick = tick + MessageTicks;
-                return;
+                _log.Add(line);
             }
+
+            ended ??= gameEvent as RunEnded;
         }
 
-        if (tick >= _messageUntilTick && _message.Text.Length > 0)
-        {
-            _message.Text = "";
-        }
+        return ended;
+    }
+
+    /// <summary>The basic death screen: who killed the player, and the seed to share. Closing it ends the game.</summary>
+    private void ShowDeathScreen(RunSnapshot snapshot, RunEnded ended)
+    {
+        using var dialog = new Dialog { Title = "You have died" };
+        dialog.Add(new Label { Text = CombatProse.DeathSummary(snapshot, ended), X = 1, Y = 1 });
+        dialog.AddButton(new Button { Text = "Quit" });
+        _app.Run(dialog);
+        _app.RequestStop(this);
     }
 
     /// <summary>A flashed message while it lasts, otherwise the key help.</summary>
@@ -210,6 +222,10 @@ internal sealed class GameWindow : Window
         var state = snapshot.Paused ? "PAUSED" : "      ";
         var torchSeconds = (snapshot.Player.TorchTicksLeft + Run.TicksPerSecond - 1) / Run.TicksPerSecond;
         var torch = torchSeconds > 0 ? $"Torch {torchSeconds / 60:00}:{torchSeconds % 60:00}" : "No light   ";
-        return $" Seed {snapshot.Seed} │ Floor {snapshot.FloorNumber}/{Floors.Count} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
+        var player = snapshot.Player;
+        var action = player.ActionCooldownTicks == 0 ? "ready" : $"{(player.ActionCooldownTicks + Run.TicksPerSecond - 1) / Run.TicksPerSecond}s   ";
+        var target = snapshot.Target?.Name ?? "none";
+        var combat = $"HP {player.HitPoints}/{player.MaxHitPoints} │ Action {CombatProse.CooldownBar(player.ActionCooldownTicks, CooldownBarWidth)} {action} │ Target {target} ({_bindings.KeyNames(KeyAction.CycleTarget)}, {_bindings.KeyNames(KeyAction.Attack)} attack)";
+        return $" {combat} │ Seed {snapshot.Seed} │ Floor {snapshot.FloorNumber}/{Floors.Count} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
     }
 }

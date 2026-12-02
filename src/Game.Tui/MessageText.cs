@@ -2,7 +2,7 @@ using Game.Core;
 
 namespace Game.Tui;
 
-/// <summary>The line of prose shown for an event, if it is worth telling the player about. A stand-in for the full combat log.</summary>
+/// <summary>The line of prose for a non-combat event worth telling the player about; the combat log (<see cref="Prose.CombatProse"/>) shows it.</summary>
 public static class MessageText
 {
     public static string? For(GameEvent gameEvent) => gameEvent switch
