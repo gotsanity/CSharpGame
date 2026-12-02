@@ -148,7 +148,8 @@ internal sealed partial class World
                 return;
             }
 
-            if (attacker.IsDead || attacker.Stats.Attack is not { } attack)
+            // A creature queued twice (a command and its own behavior) acts once: the first spends its action.
+            if (attacker.IsDead || attacker.Stats.Attack is not { } attack || attacker.ActionCooldownTicks(WorldTick) > 0)
             {
                 continue;
             }

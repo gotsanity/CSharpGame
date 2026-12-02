@@ -34,7 +34,7 @@ public enum CunningAction
 /// <summary>
 /// Cunning Action: Dash, Disengage or Hide as a bonus action. Its rules have not been built yet (Rogue, #27; Hide,
 /// #21), so for now it only uses the bonus action: the simulation accepts, records and times it, and it changes
-/// nothing else until those slices land and limit it to Rogues.
+/// nothing else until those slices land. Only the player may use it; #27 limits it further, to Rogues.
 /// </summary>
 public sealed record CunningActionCommand(long Tick, CreatureId Creature, CunningAction Option) : BonusActionCommand(Tick, Creature)
 {
@@ -45,6 +45,12 @@ public sealed record CunningActionCommand(long Tick, CreatureId Creature, Cunnin
         if (!Enum.IsDefined(Option))
         {
             throw new ArgumentOutOfRangeException("command", Option, "Not a Cunning Action option.");
+        }
+
+        // Until the Rogue (#27) limits it to Rogues, only the player has it.
+        if (!world.IsPlayer(Creature))
+        {
+            throw new ArgumentException($"Only the player can use Cunning Action, not {Creature}.", "command");
         }
 
         base.Validate(world);

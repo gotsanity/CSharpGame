@@ -146,6 +146,8 @@ public class InitiativeTests
         Assert.Equal(RollMode.Disadvantage, monster.Mode);
         Assert.Equal(Run.TicksPerRound, monster.CooldownTicks);
         Assert.False(Rolled(run, Player).Surprised);
+        // The opening attack used the player's action, so its real wait is the whole round, whatever it rolled.
+        Assert.Equal(Run.TicksPerRound, Rolled(run, Player).CooldownTicks);
 
         // It closes in at once but cannot bite until a whole round after the ambush.
         run.Advance(Run.TicksPerRound);
@@ -230,6 +232,121 @@ public class InitiativeTests
         var replayed = Run.Replay(run.Record(), Fighters.Gear);
         Assert.Equal(run.Events, replayed.Events);
         Assert.Equal(run.Snapshot(), replayed.Snapshot());
+    }
+
+    [Fact]
+    public void A_monster_told_to_attack_on_its_ready_tick_still_attacks_only_once()
+    {
+        var run = Fighters.Create(3, SideBySide);
+        run.Advance(1);
+        var ready = Rolled(run, Monster).CooldownTicks;
+
+        // Its own behavior would bite on that tick anyway; the command must not make it a second bite.
+        Assert.True(ready > 0, "pick a seed where the biter is not ready at once");
+        run.Submit(new AttackCommand(ready, Monster));
+        run.Advance(ready);
+
+        Assert.Equal(ready, Assert.Single(run.EventsOf<AttackResolved>(), a => a.Attacker == Monster).Tick);
+        Assert.Equal(Run.TicksPerRound - 1, run.Snapshot().Creature(2).ActionCooldownTicks);
+    }
+
+    [Fact]
+    public void Pausing_on_the_tick_of_an_attack_does_not_let_it_jump_ahead_of_a_higher_initiative()
+    {
+        var seed = SeedWhere(SideBySide, playerFirst: false);
+        var run = Fighters.Create(seed, SideBySide);
+        run.Advance(1);
+        var both = Rolled(run, Monster).CooldownTicks + Run.TicksPerRound;
+
+        // The player attacks and pauses in the same real tick the biter would bite; the world resumes 5 ticks later.
+        run.Submit(new AttackCommand(both, Player));
+        run.Submit(new TogglePauseCommand(both));
+        run.Submit(new TogglePauseCommand(both + 5));
+        run.Advance(both + 5);
+
+        var last = run.EventsOf<AttackResolved>().TakeLast(2).ToList();
+        Assert.Equal([Monster, Player], last.Select(a => a.Attacker));
+        Assert.All(last, a => Assert.Equal(both + 5, a.Tick));
+        Assert.DoesNotContain(run.EventsOf<AttackResolved>(), a => a.Tick == both);
+    }
+
+    [Fact]
+    public void An_attack_that_would_land_after_the_player_dies_in_the_same_tick_never_happens_and_spends_nothing()
+    {
+        // Two crushers flank the player, and any hit kills. Pick a seed where they tie on initiative, so both are
+        // ready on the same tick, and the first (lower id) does not roll a 1.
+        var setup = Layouts.Parse(Layouts.WithTorch, Fighters.As(Fighters.Ogreish), "#####", "#c@c#", "#####");
+        var seed = Fighters.FirstSeed(s =>
+        {
+            var trial = Fighters.Create(s, setup);
+            trial.Advance(Run.TicksPerRound + 1);
+            var rolls = trial.EventsOf<InitiativeRolled>().Where(i => i.Creature != Player).ToList();
+            return rolls[0].Total == rolls[1].Total && trial.EventsOf<RunEnded>().Any(e => e.Killer == new CreatureId(2));
+        });
+        var run = Fighters.Create(seed, setup);
+
+        run.Advance(Run.TicksPerRound + 1);
+
+        var killed = run.EventsOf<RunEnded>().Single();
+        Assert.Equal(new CreatureId(2), Assert.Single(run.EventsOf<AttackResolved>()).Attacker);
+        Assert.Equal(new CreatureId(2), killed.Killer);
+        Assert.Equal(0, run.Snapshot().Creature(3).ActionCooldownTicks);
+    }
+
+    [Fact]
+    public void Taking_the_stairs_ends_combat_and_an_attack_queued_that_tick_finds_no_target_and_spends_nothing()
+    {
+        // A pebble-thrower that barely hurts follows the player to the stairs of a generated floor.
+        var pebbler = Fighters.Monster("pebbler", armorClass: 10, hitPoints: 100,
+            new MonsterAttack("Pebble", AttackKind.Melee, 0, 5, null, new Dice(1, 1, 0), DamageType.Bludgeoning, null));
+        var content = new ContentCatalog([pebbler], Fighters.Gear.Weapons, Fighters.Gear.Armor);
+        Run? OnTheStairsBesideIt(ulong seed)
+        {
+            var run = Run.Create(seed, setup: null, content);
+            try
+            {
+                Walker.WalkTo(run, run.Snapshot().Stairs!.Value);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+
+            for (var wait = 0; wait < 300; wait++)
+            {
+                var snapshot = run.Snapshot();
+                if (snapshot.Player.Initiative is not null && snapshot.Player.ActionCooldownTicks == 0
+                    && snapshot.Target is { } target && Math.Max(Math.Abs(target.Position.X - snapshot.Player.Position.X), Math.Abs(target.Position.Y - snapshot.Player.Position.Y)) == 1)
+                {
+                    return run;
+                }
+
+                run.Advance(1);
+            }
+
+            return null;
+        }
+
+        var run = OnTheStairsBesideIt(Fighters.FirstSeed(s => s < 40 && OnTheStairsBesideIt(s) is not null))!;
+        var tick = run.Snapshot().Tick;
+
+        run.Submit(new AttackCommand(tick, Player));
+        run.Submit(new TakeStairsCommand(tick, Player));
+        run.Advance(1);
+
+        Assert.Contains(new CombatEnded(tick), run.Events);
+        Assert.Equal(new ActionRejected(tick, Player, ActionRejection.NoTarget), run.EventsOf<ActionRejected>().Last());
+        Assert.DoesNotContain(run.EventsOf<AttackResolved>(), a => a.Tick == tick);
+        Assert.Equal(0, run.Snapshot().Player.ActionCooldownTicks);
+        Assert.Null(run.Snapshot().Player.Initiative);
+    }
+
+    [Fact]
+    public void Only_the_player_can_use_Cunning_Action_for_now()
+    {
+        var run = Fighters.Create(1, SideBySide);
+
+        Assert.Throws<ArgumentException>(() => run.Submit(new CunningActionCommand(0, Monster, CunningAction.Dash)));
     }
 
     [Fact]

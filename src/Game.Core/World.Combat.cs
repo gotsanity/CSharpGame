@@ -50,6 +50,12 @@ internal sealed partial class World
         if (attacker == _viewer && target is { IsHostile: true, Aware: false })
         {
             var opening = !InCombat;
+            if (opening)
+            {
+                // The opening attack spends the action before initiative is rolled, so the roll reports the real wait.
+                attacker.UseAction(WorldTick);
+            }
+
             var noticing = Noticing(attacker);
             Engage(attacker, noticing, noticing.Contains(target) ? null : target, playerAttacks: true, tick);
             if (opening)
@@ -156,7 +162,8 @@ internal sealed partial class World
             if (Vision.Distance(monster.Position, player.Position) <= reach)
             {
                 monster.Heading = null;
-                if (monster.Stats.Attack is not null && monster.ActionCooldownTicks(WorldTick) == 0)
+                if (monster.Stats.Attack is not null && monster.ActionCooldownTicks(WorldTick) == 0
+                    && !_queuedAttacks.Exists(q => q.Attacker == monster))
                 {
                     _queuedAttacks.Add((monster, player.Id));
                 }
