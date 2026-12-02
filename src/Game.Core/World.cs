@@ -16,6 +16,7 @@ internal sealed class World
     private GeneratedFloor? _generated;
     private bool[] _explored;
     private Creature? _viewer;
+    private int _lastId;
 
     /// <summary>A world on a hand-built floor. It has no stairs, so the run stays on it.</summary>
     public World(TileMap map, List<GameEvent> events)
@@ -56,7 +57,7 @@ internal sealed class World
     public Creature AddCreature(
         Position position, int speedFeet, int darkvisionFeet = 0, bool carriesLitTorch = false, MonsterDefinition? monster = null)
     {
-        var creature = new Creature(new CreatureId(_creatures.Count + 1), position, speedFeet, darkvisionFeet, carriesLitTorch, monster);
+        var creature = new Creature(new CreatureId(++_lastId), position, speedFeet, darkvisionFeet, carriesLitTorch, monster);
         _creatures.Add(creature);
         UpdateVision();
         return creature;
@@ -85,13 +86,14 @@ internal sealed class World
 
     /// <summary>
     /// Takes <paramref name="id"/> down to the start of the next floor if it stands on the stairs; otherwise says
-    /// there are no stairs here. Only the player exists so far, so the whole world moves to the new floor with it:
+    /// there are no stairs here. The world moves to the new floor with it, leaving the other creatures behind:
     /// a fresh explored map, and sight recomputed at once.
     /// </summary>
     public void TakeStairs(CreatureId id, long tick)
     {
         var creature = Creature(id);
-        if (creature.Position != Stairs || _generated is not { } current)
+        // Only the player changes floors for now: a monster on the stairs stays on its floor.
+        if (creature.Position != Stairs || creature != _viewer || _generated is not { } current)
         {
             _events.Add(new NoStairsHere(tick, id, creature.Position));
             return;
@@ -99,6 +101,9 @@ internal sealed class World
 
         var next = Floors.Generate(current.RunSeed, current.Floor.Number + 1);
         _generated = current with { Floor = next };
+
+        // Monsters belong to their floor: those of the floor above stay there. Ids are never reused.
+        _creatures.RemoveAll(other => other != creature);
         _explored = new bool[Map.Width * Map.Height];
         Sight = Unseen(Map);
         creature.PlaceAt(next.Start);
