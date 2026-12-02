@@ -197,6 +197,31 @@ public class CharacterRunTests
     }
 
     [Fact]
+    public void A_character_spawns_at_the_floor_start_on_floors_with_doors_and_safe_areas_as_the_plain_player_does()
+    {
+        var sawDoors = false;
+        var sawSafeArea = false;
+        for (ulong seed = 0; seed < 40; seed++)
+        {
+            var plain = Run.Create(seed, setup: null, Content).Snapshot();
+            var played = Run.Create(seed, setup: null, Content, DwarfCleric).Snapshot();
+
+            Assert.Equal(Floors.Generate(seed, 1).Start, played.Player.Position);
+            Assert.Equal(plain.Player.Position, played.Player.Position);
+            Assert.Equal(plain.Map, played.Map);
+            Assert.Equal(plain.Doors, played.Doors);
+            Assert.Equal(plain.Keys, played.Keys);
+            Assert.Equal(plain.SpecialRooms, played.SpecialRooms);
+            Assert.Equal(plain.Creatures.Skip(1).Select(c => (c.MonsterId, c.Position)), played.Creatures.Skip(1).Select(c => (c.MonsterId, c.Position)));
+            Assert.DoesNotContain(played.Doors, d => d.At == played.Player.Position);
+            sawDoors |= played.Doors.Count > 0;
+            sawSafeArea |= played.SpecialRooms.Any(r => r.Role == RoomRole.SafeArea);
+        }
+
+        Assert.True(sawDoors && sawSafeArea, "no seed gave a floor with doors and one with a safe area");
+    }
+
+    [Fact]
     public void Runs_without_a_character_are_unchanged()
     {
         Assert.Null(Run.Create(9).Snapshot().Character);
