@@ -165,6 +165,7 @@ public static class ContentLoader
 
                 var value = read(entry);
                 entry.RejectUnknownFields();
+                ProductIdentity.Check(element, string.Empty, entry);
                 if (!entry.Failed)
                 {
                     into.Add(value);

@@ -308,6 +308,47 @@ public class ContentLoadingTests
         Assert.Equal([$"x.json, {entry}: missing required field 'srdPage'"], result.Errors.Select(e => e.ToString()));
     }
 
+    /// <summary>Product Identity excluded from the SRD (docs/research/tui-and-srd.md, "Trademarks and terms to avoid").</summary>
+    public static TheoryData<string> ProductIdentity =>
+    [
+        "beholder", "gauth", "carrion crawler", "tanar'ri", "baatezu", "displacer beast", "githyanki", "githzerai",
+        "mind flayer", "illithid", "umber hulk", "yuan-ti", "Forgotten Realms", "Faerûn", "Underdark", "Sigil",
+        "Lady of Pain", "Red Wizard of Thay", "Deck of Many Things",
+    ];
+
+    [Theory]
+    [MemberData(nameof(ProductIdentity))]
+    public void An_entry_named_after_Product_Identity_is_an_error(string name)
+    {
+        var json = GoblinWarrior.Replace("\"name\": \"Goblin Warrior\"", $"\"name\": \"Elder {name.ToUpperInvariant()}\"");
+
+        var result = ContentLoader.Load("monsters.json", json, BehaviorRegistry.Empty);
+
+        Assert.Null(result.Content);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("monster 'goblin-warrior'", error.Entry);
+        Assert.Equal($"'name' uses \"{name}\", which is Product Identity excluded from the SRD (ADR-0002)", error.Message);
+    }
+
+    [Theory]
+    [InlineData("\"id\": \"goblin-warrior\"", "\"id\": \"mind-flayer\"", "id", "mind flayer")]
+    [InlineData("\"type\": \"fey\"", "\"type\": \"aberration (beholder)\"", "type", "beholder")]
+    public void Product_Identity_is_caught_in_any_field_however_it_is_spelt(string field, string bad, string where, string name)
+    {
+        var result = ContentLoader.Load("monsters.json", GoblinWarrior.Replace(field, bad), BehaviorRegistry.Empty);
+
+        Assert.Contains(result.Errors, e => e.Message == $"'{where}' uses \"{name}\", which is Product Identity excluded from the SRD (ADR-0002)");
+    }
+
+    [Fact]
+    public void Words_that_merely_contain_a_Product_Identity_name_are_allowed()
+    {
+        // "Sigil" is Product Identity as a place name, but "sigils" in ordinary prose is not the name.
+        var json = GoblinWarrior.Replace("\"type\": \"fey\"", "\"type\": \"fey (sigils)\"");
+
+        Assert.True(ContentLoader.Load("monsters.json", json, BehaviorRegistry.Empty).Succeeded);
+    }
+
     [Fact]
     public void A_failed_load_describes_every_error_readably()
     {
