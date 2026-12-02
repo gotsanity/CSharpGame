@@ -1,0 +1,34 @@
+# ADR-0001: The game runs on a 1:1 real-time clock, with the SRD action economy turned into cooldowns
+
+Status: accepted (2026-12-01)
+
+## Context
+
+The game is a text roguelike with SRD 5.2.1 rules, but it plays in real time: monsters act whether or not the player presses anything. The SRD's action economy assumes turns. In each 6-second round a creature gets one action, one bonus action, one reaction and its movement, in initiative order.
+
+We considered these options:
+- timed turns
+- pausing the world while the player is typing
+- running faster than real time when exploring or resting
+
+## Decision
+
+- **The clock:** the world simulation runs at a fixed 10 ticks per second, and game time **always runs at 1:1 with real time**. The only exception is resting inside a safe area: that rest skips time instantly, rather than running the clock faster.
+- **The round:** one SRD round is 6 real seconds.
+  - Movement is continuous, at the creature's speed per 6 seconds.
+  - The action and the bonus action each have their own independent 6-second cooldown.
+  - The reaction refreshes every 6 seconds and triggers automatically.
+  - Extra Attack spreads its attacks across the action cooldown.
+- **Initiative** is rolled when combat starts and sets how much of the first action cooldown is already done. Surprise means starting with a full cooldown.
+- **Durations that are long in the SRD** are handled in real time:
+  - a short rest outside a safe area is shortened to 60 seconds
+  - spells with longer casting times are channelled for their real casting time
+  - a torch burns for one real hour
+- **Pausing:** the player can pause explicitly. Menus do not pause the world.
+
+## Consequences
+
+- Speed, initiative and Dexterity matter more than in turn-based 5e.
+- Rest lengths and resting in safe areas are deliberate departures from the SRD rules.
+- All timing is measured in simulation ticks, never in wall-clock time, so a game can be replayed exactly (see ADR-0003).
+- Going back to turn-based or pausable play later would mean reworking combat, the AI and the user interface.
