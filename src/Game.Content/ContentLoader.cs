@@ -284,8 +284,8 @@ public static class ContentLoader
                 var name = attack.RequiredString("name");
                 var kind = attack.RequiredEnum<AttackKind>("kind");
                 var bonus = attack.RequiredInt("attackBonus", -5, MaxScore);
-                var melee = kind is AttackKind.Melee or AttackKind.MeleeOrRanged;
-                var ranged = kind is AttackKind.Ranged or AttackKind.MeleeOrRanged;
+                var melee = kind.IsMelee();
+                var ranged = kind.IsRanged();
                 var kindName = EnumNames.Of(kind);
 
                 var reach = 0;

@@ -76,6 +76,9 @@ public enum ActionRejection
     /// <summary>There is no target to attack.</summary>
     NoTarget,
 
+    /// <summary>The attacker has no attack to make (a creature whose stat block lists none).</summary>
+    NoAttack,
+
     /// <summary>The target is beyond the attack's reach.</summary>
     OutOfReach,
 

@@ -21,7 +21,13 @@ internal sealed partial class World
             return;
         }
 
-        if (attacker.Target is not { } targetId || FindCreature(targetId) is not { IsDead: false } target || attacker.Stats.Attack is not { } attack)
+        if (attacker.Stats.Attack is not { } attack)
+        {
+            _events.Add(new ActionRejected(tick, attacker.Id, ActionRejection.NoAttack));
+            return;
+        }
+
+        if (attacker.Target is not { } targetId || FindCreature(targetId) is not { IsDead: false } target)
         {
             _events.Add(new ActionRejected(tick, attacker.Id, ActionRejection.NoTarget));
             return;

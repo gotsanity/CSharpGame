@@ -216,6 +216,20 @@ public class AttackTests
     }
 
     [Fact]
+    public void An_attacker_with_no_attack_is_rejected_for_that_even_with_a_target()
+    {
+        // The dummy has no attacks; next to the player, it notices them and takes them as its target.
+        var run = Fighters.Create(1, SideBySide);
+        run.Advance(1);
+
+        run.Submit(new AttackCommand(1, Monster));
+        run.Advance(1);
+
+        Assert.Equal(Player, run.Snapshot().Creature(2).Target);
+        Assert.Equal(new ActionRejected(1, Monster, ActionRejection.NoAttack), Assert.Single(run.EventsOf<ActionRejected>()));
+    }
+
+    [Fact]
     public void The_player_fights_with_the_default_loadout_from_the_content()
     {
         var player = Fighters.Create(1, SideBySide).Snapshot().Player;

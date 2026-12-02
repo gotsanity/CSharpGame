@@ -85,6 +85,15 @@ public enum AttackKind
     MeleeOrRanged,
 }
 
+public static class AttackKindExtensions
+{
+    /// <summary>Whether an attack of this kind can be made in melee, at its reach.</summary>
+    public static bool IsMelee(this AttackKind kind) => kind is AttackKind.Melee or AttackKind.MeleeOrRanged;
+
+    /// <summary>Whether an attack of this kind can be made at range.</summary>
+    public static bool IsRanged(this AttackKind kind) => kind is AttackKind.Ranged or AttackKind.MeleeOrRanged;
+}
+
 /// <summary>One attack action from a monster stat block, e.g. "Scimitar. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage".</summary>
 /// <param name="Name">As the stat block names it, e.g. "Scimitar".</param>
 /// <param name="AttackBonus">The attack roll's bonus as printed (ability modifier and proficiency already included).</param>
@@ -102,7 +111,7 @@ public sealed record MonsterAttack(
     DamageType DamageType,
     Dice? AdvantageDamage)
 {
-    public bool IsMelee => Kind is AttackKind.Melee or AttackKind.MeleeOrRanged;
+    public bool IsMelee => Kind.IsMelee();
 }
 
 public enum DamageType

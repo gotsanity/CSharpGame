@@ -97,6 +97,7 @@ public static class CombatProse
             string.Create(CultureInfo.InvariantCulture, $"({rejected.CooldownTicksLeft / (double)Run.TicksPerSecond:0.0} s)"),
             LogTone.Neutral),
         ActionRejection.NoTarget => new LogLine("There is nothing in sight to attack.", null, LogTone.Neutral),
+        ActionRejection.NoAttack => new LogLine("You have no way to attack.", null, LogTone.Neutral),
         ActionRejection.OutOfReach => new LogLine(
             snapshot.Target is { } target ? $"{Capitalized(Name(target.Id, snapshot))} is out of reach." : "Your target is out of reach.",
             null,

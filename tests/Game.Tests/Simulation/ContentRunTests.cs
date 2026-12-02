@@ -37,10 +37,10 @@ public class ContentRunTests
     [Fact]
     public void The_monster_closes_in_on_the_player_it_can_see()
     {
-        // The first seed whose monster starts in the player's sight (floors are generated, so it may be in another room).
-        var seed = Enumerable.Range(0, 1000).Select(i => (ulong)i)
-            .First(s => Run.Create(s, setup: null, Content).Snapshot().VisibleCreatures.Any());
-        var run = Run.Create(seed, setup: null, Content);
+        // Seed 162 puts the monster in the player's sight at the start (floors are generated, so on most seeds it
+        // starts in another room).
+        var run = Run.Create(162, setup: null, Content);
+        Assert.NotEmpty(run.Snapshot().VisibleCreatures);
         static int Gap(RunSnapshot s) =>
             Math.Max(Math.Abs(s.Player.Position.X - Monster(s).Position.X), Math.Abs(s.Player.Position.Y - Monster(s).Position.Y));
         static CreatureSnapshot Monster(RunSnapshot s) => s.Creatures.Single(c => c.MonsterId is not null);
@@ -70,8 +70,14 @@ public class ContentRunTests
 
         Assert.Equal(without.Map, with.Map);
 
-        // The player's gear (and so its AC and attack) does come from the content; where it starts does not.
-        Assert.Equal(without.Player.Position, with.Player.Position);
+        // The player's gear, and so its hit points, AC and attack, does come from the content; nothing else about it does.
+        var player = with.Player with
+        {
+            HitPoints = without.Player.HitPoints,
+            MaxHitPoints = without.Player.MaxHitPoints,
+            ArmorClass = without.Player.ArmorClass,
+        };
+        Assert.Equal(without.Player, player);
     }
 
     [Fact]
