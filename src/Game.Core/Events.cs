@@ -1,0 +1,16 @@
+namespace Game.Core;
+
+/// <summary>
+/// Something that happened in the world, on the tick it happened. Events, together with snapshots of state,
+/// are how a front end learns what the simulation did (ADR-0003).
+/// </summary>
+public abstract record GameEvent(long Tick);
+
+public sealed record WorldPaused(long Tick) : GameEvent(Tick);
+
+public sealed record WorldResumed(long Tick) : GameEvent(Tick);
+
+public sealed record CreatureMoved(long Tick, CreatureId Creature, Position From, Position To) : GameEvent(Tick);
+
+/// <summary>A creature tried to step into a tile it cannot enter. Its held move ends.</summary>
+public sealed record CreatureBlocked(long Tick, CreatureId Creature, Position At, Direction Direction) : GameEvent(Tick);

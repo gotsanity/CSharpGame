@@ -1,0 +1,114 @@
+using Game.Core;
+using Game.Tui.Input;
+using Game.Tui.Timing;
+using Terminal.Gui.App;
+using Terminal.Gui.Input;
+using Terminal.Gui.ViewBase;
+using Terminal.Gui.Views;
+
+namespace Game.Tui;
+
+/// <summary>
+/// The play screen. Drives the run from real time, feeds it translated keys, and redraws from snapshots.
+/// </summary>
+internal sealed class GameWindow : Window
+{
+    private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(25);
+
+    private readonly IApplication _app;
+    private readonly Run _run;
+    private readonly InputTranslator _input;
+    private readonly RealTimeClock _clock = new();
+    private readonly TickPacer _pacer = new();
+    private readonly MapView _map;
+    private readonly Label _status;
+    private readonly object? _frameTimer;
+
+    public GameWindow(IApplication app, Run run)
+    {
+        _app = app;
+        _run = run;
+        _input = new InputTranslator(run.PlayerId, KeyMapping.TerminalReportsKeyReleases(app.Driver));
+        Title = "CSharpGame";
+
+        var snapshot = run.Snapshot();
+        _map = new MapView(snapshot) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(1) };
+        _status = new Label { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(), Text = StatusText(snapshot) };
+        Add(_map, _status);
+
+        app.Keyboard.KeyDown += OnKey;
+        app.Keyboard.KeyUp += OnKey;
+        _frameTimer = app.AddTimeout(FrameInterval, OnFrame);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _app.Keyboard.KeyDown -= OnKey;
+            _app.Keyboard.KeyUp -= OnKey;
+            if (_frameTimer is not null)
+            {
+                _app.RemoveTimeout(_frameTimer);
+            }
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private void OnKey(object? sender, Key key)
+    {
+        if (KeyMapping.ToKeyInput(key) is not { } input)
+        {
+            return;
+        }
+
+        var commands = _input.Translate(input, _run.Snapshot().Tick);
+        foreach (var command in commands)
+        {
+            _run.Submit(command);
+        }
+
+        key.Handled = commands.Count > 0;
+    }
+
+    private bool OnFrame()
+    {
+        var before = _run.Snapshot();
+        var plan = _pacer.Plan(_clock.TicksElapsed, before.Tick);
+        if (plan.Stalled)
+        {
+            // Too far behind real time to catch up fairly: drop the gap and pause instead (ADR-0001).
+            _run.Submit(new PauseCommand(before.Tick));
+        }
+
+        // Keys are translated as they arrive, stamped with the run's current tick; the translator's per-tick
+        // Update runs here, just before each tick is processed. A key press always holds its move past its own
+        // tick, so a key and an Update for the same tick give the same result in either order.
+        for (var tick = before.Tick; tick < before.Tick + plan.TicksToAdvance; tick++)
+        {
+            foreach (var command in _input.Update(tick))
+            {
+                _run.Submit(command);
+            }
+
+            _run.Advance(1);
+        }
+
+        var after = _run.Snapshot();
+        if (after != before)
+        {
+            _map.Show(after);
+            _status.Text = StatusText(after);
+        }
+
+        return true;
+    }
+
+    private static string StatusText(RunSnapshot snapshot)
+    {
+        var seconds = snapshot.WorldTick / Run.TicksPerSecond;
+        var state = snapshot.Paused ? "PAUSED" : "      ";
+        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {state} │ {FallbackKeys.HelpText} · Esc quit";
+    }
+}

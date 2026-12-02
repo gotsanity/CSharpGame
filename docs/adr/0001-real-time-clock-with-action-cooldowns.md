@@ -14,8 +14,10 @@ We considered these options:
 ## Decision
 
 - **The clock:** the world simulation runs at a fixed 10 ticks per second, and game time **always runs at 1:1 with real time**. The only exception is resting inside a safe area: that rest skips time instantly, rather than running the clock faster.
+  - *Amendment (2026-12-02):* **a stall pauses the world instead of catching up.** If the front end finds it has missed more than about 1 second of real time (the process was suspended, a debugger broke in, the machine slept), it drops the missed time and pauses the world, rather than running the backlog all at once while the player could not see it. Smaller lateness is caught up as normal, so ordinary play stays 1:1.
 - **The round:** one SRD round is 6 real seconds.
   - Movement is continuous, at the creature's speed per 6 seconds.
+  - *Amendment (2026-12-02):* **a move from rest steps immediately**, on its first tick, and then once per step's worth of speed (every 10 ticks at 30 ft). A creature banks at most one step while standing still, so stopping and moving again never beats its speed.
   - The action and the bonus action each have their own independent 6-second cooldown.
   - The reaction refreshes every 6 seconds and triggers automatically.
   - Extra Attack spreads its attacks across the action cooldown.

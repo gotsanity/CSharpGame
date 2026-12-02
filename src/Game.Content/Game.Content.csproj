@@ -1,0 +1,8 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SRD-derived content: JSON schemas, loaders, validator and the behavior-script registry.
+    Intentionally empty until content loading lands (issue #4).
+  -->
+
+</Project>

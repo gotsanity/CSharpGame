@@ -1,0 +1,34 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      MSB3277: Terminal.Gui (run time only here, see below) was built against System.Text.Json 11, while this
+      project compiles against the framework's 10. Nothing here compiles against Terminal.Gui, and its
+      System.Text.Json 11 is deployed for run time, so the conflict is noise.
+    -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <!--
+      Game.Tui keeps Terminal.Gui private, so the tests cannot compile against it. It is still needed at
+      run time, as a dependency of Game.Tui.dll; ExcludeAssets="compile" brings it (and its own
+      dependencies) in for run time only.
+    -->
+    <PackageReference Include="Terminal.Gui" Version="[2.6.0]" ExcludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Game.Core\Game.Core.csproj" />
+    <ProjectReference Include="..\..\src\Game.Tui\Game.Tui.csproj" />
+  </ItemGroup>
+
+</Project>
