@@ -28,7 +28,7 @@ The game is a single-player, real-time roguelike that tells its story in text. T
 
 | Rule element | Real-time version |
 |---|---|
-| Movement | Continuous at the creature's speed. 30 ft per round means 6 tiles per 6 s, so 1 tile per second. Difficult terrain halves speed. |
+| Movement | Continuous at the creature's speed. 30 ft per round means 6 tiles per 6 s, so 1 tile per second. Difficult terrain halves speed: each 5 ft moved into it costs 10 ft. Rubble in caves is difficult terrain; it does not block sight. |
 | Action | Has a 6 s cooldown after use, shown as a cooldown bar. |
 | Bonus action | Has its own independent 6 s cooldown. |
 | Reaction | Refreshes every 6 s. It triggers automatically for opportunity attacks and reaction spells (Shield). Each automatic trigger can be switched off. |
@@ -178,7 +178,7 @@ The game follows the SRD 5.2.1 core rules:
 - Line of sight uses shadowcasting.
 
 ### Generators
-The generator is chosen **per floor** by a weighted random choice from the run seed. Caves become more likely deeper down, and floor 10 always uses a room-based generator.
+The generator is chosen **per floor** by a weighted random choice from the run seed. Caves become more likely deeper down, and floor 10 always uses a room-based generator. Out of 100, caves weigh 10 on floor 1 and 5 more each floor down, to 50 on floor 9, and 0 on floor 10; BSP and MST split the rest evenly.
 
 1. **BSP rooms and corridors:**
    - Split the map recursively.
@@ -191,7 +191,9 @@ The generator is chosen **per floor** by a weighted random choice from the run s
 3. **Cellular-automata caves:**
    - About 45% initial fill, then 5 smoothing passes.
    - Flood-fill, keep the largest open region, and tunnel to any other region worth keeping.
-   - Caves have loops naturally.
+   - The room graph must match the tiles, so the caves grow in a jittered grid of zones, with a two-tile seam of rock between neighbouring zones. Each zone keeps its largest open region as a **chamber**, and the chambers are the rooms. Every edge is a narrow tunnel between chambers in touching zones, dug under the same rules as corridors, so each tunnel joins exactly two chambers.
+   - The tunnels join the chambers in a spanning tree, and then get loops like the tree generators. Three dead-end chambers are kept free of loops, so there is always a dead end besides the start and the stairs.
+   - A chamber's bounds are its largest rectangle of clear floor. Rubble (difficult terrain) is strewn over the rest of the chamber floor, never in tunnels.
 
 ### Adding loops
 BSP and MST both produce trees, so they get an extra step:
