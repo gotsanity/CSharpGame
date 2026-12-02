@@ -252,6 +252,7 @@ public sealed class InputTranslator
         KeyAction.Rest => Translation.Of(new RestCommand(tick, _player, RestKind.Short)),
         KeyAction.Stairs => Translation.Of(new TakeStairsCommand(tick, _player)),
         KeyAction.CycleTarget => Translation.Of(new CycleTargetCommand(tick, _player)),
+        KeyAction.Attack => Translation.Of(new AttackCommand(tick, _player)),
         _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Not a single-key action."),
     };
 }

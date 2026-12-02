@@ -23,6 +23,7 @@ public enum KeyAction
     Rest,
     Stairs,
     CycleTarget,
+    Attack,
 }
 
 public static class KeyActionExtensions
