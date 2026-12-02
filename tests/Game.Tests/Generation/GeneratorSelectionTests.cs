@@ -74,12 +74,27 @@ public class GeneratorSelectionTests
         for (var floor = 1; floor < Floors.Count; floor++)
         {
             var weights = Floors.GeneratorWeights(floor);
-            Assert.All(Enum.GetValues<GeneratorType>(), generator => Assert.True(weights[generator] > 0, $"{generator} on floor {floor}"));
+            Assert.Equal(Enum.GetValues<GeneratorType>(), weights.Select(weight => weight.Generator));
+            Assert.All(weights, weight => Assert.True(weight.Weight > 0, $"{weight.Generator} on floor {floor}"));
         }
 
-        Assert.Equal(0, Floors.GeneratorWeights(Floors.Count)[GeneratorType.Cave]);
-        Assert.True(Floors.GeneratorWeights(Floors.Count)[GeneratorType.Mst] > 0, "MST on floor 10");
-        Assert.True(Floors.GeneratorWeights(Floors.Count)[GeneratorType.Bsp] > 0, "BSP on floor 10");
+        Assert.Equal(
+            [new GeneratorWeight(GeneratorType.Bsp, 50), new(GeneratorType.Mst, 50), new(GeneratorType.Cave, 0)],
+            Floors.GeneratorWeights(Floors.Count));
+    }
+
+    [Fact]
+    public void Caves_weigh_10_in_100_on_floor_1_rising_by_5_a_floor_and_rooms_split_the_rest()
+    {
+        Assert.Equal(
+            [new GeneratorWeight(GeneratorType.Bsp, 45), new(GeneratorType.Mst, 45), new(GeneratorType.Cave, 10)],
+            Floors.GeneratorWeights(1));
+        Assert.Equal(
+            [new GeneratorWeight(GeneratorType.Bsp, 33), new(GeneratorType.Mst, 32), new(GeneratorType.Cave, 35)],
+            Floors.GeneratorWeights(6));
+        Assert.Equal(
+            [new GeneratorWeight(GeneratorType.Bsp, 25), new(GeneratorType.Mst, 25), new(GeneratorType.Cave, 50)],
+            Floors.GeneratorWeights(9));
     }
 
     [Fact]

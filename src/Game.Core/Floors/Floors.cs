@@ -31,12 +31,10 @@ public static class Floors
     {
         var weights = GeneratorWeights(floorNumber);
         var random = new GameRandom(Seed(runSeed, floorNumber) ^ GeneratorSalt);
-        var roll = random.NextInt(0, weights.Values.Sum());
-
-        // In enum order, a stable order (ADR-0003).
-        foreach (var generator in Enum.GetValues<GeneratorType>())
+        var roll = random.NextInt(0, weights.Sum(weight => weight.Weight));
+        foreach (var (generator, weight) in weights)
         {
-            roll -= weights[generator];
+            roll -= weight;
             if (roll < 0)
             {
                 return generator;
@@ -51,19 +49,20 @@ public static class Floors
     /// floor down, to 50 on floor 9; BSP and MST rooms split the rest evenly, BSP taking any odd one. Floor 10 is
     /// always room-based, for its boss arena.
     /// </summary>
-    public static IReadOnlyDictionary<GeneratorType, int> GeneratorWeights(int floorNumber)
+    /// <returns>One weight per generator, in enum order: a fixed order, never a hash order (ADR-0003).</returns>
+    public static ValueList<GeneratorWeight> GeneratorWeights(int floorNumber)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(floorNumber, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(floorNumber, Count);
 
         var cave = floorNumber == Count ? 0 : 5 + 5 * floorNumber;
         var rooms = 100 - cave;
-        return new Dictionary<GeneratorType, int>
-        {
-            [GeneratorType.Bsp] = rooms - rooms / 2,
-            [GeneratorType.Mst] = rooms / 2,
-            [GeneratorType.Cave] = cave,
-        };
+        return new ValueList<GeneratorWeight>(
+        [
+            new(GeneratorType.Bsp, rooms - rooms / 2),
+            new(GeneratorType.Mst, rooms / 2),
+            new(GeneratorType.Cave, cave),
+        ]);
     }
 
     /// <summary>Floor <paramref name="floorNumber"/> of the run with seed <paramref name="runSeed"/>.</summary>
@@ -108,3 +107,6 @@ public static class Floors
         return current;
     }
 }
+
+/// <summary>How likely a generator is to lay out a floor, relative to the other generators' weights.</summary>
+public readonly record struct GeneratorWeight(GeneratorType Generator, int Weight);
