@@ -220,12 +220,15 @@ internal sealed class GameWindow : Window
     {
         var seconds = snapshot.WorldTick / Run.TicksPerSecond;
         var state = snapshot.Paused ? "PAUSED" : "      ";
-        var torchSeconds = (snapshot.Player.TorchTicksLeft + Run.TicksPerSecond - 1) / Run.TicksPerSecond;
+        var torchSeconds = WholeSeconds(snapshot.Player.TorchTicksLeft);
         var torch = torchSeconds > 0 ? $"Torch {torchSeconds / 60:00}:{torchSeconds % 60:00}" : "No light   ";
         var player = snapshot.Player;
-        var action = player.ActionCooldownTicks == 0 ? "ready" : $"{(player.ActionCooldownTicks + Run.TicksPerSecond - 1) / Run.TicksPerSecond}s   ";
+        var action = player.ActionCooldownTicks == 0 ? "ready" : $"{WholeSeconds(player.ActionCooldownTicks)}s   ";
         var target = snapshot.Target?.Name ?? "none";
-        var combat = $"HP {player.HitPoints}/{player.MaxHitPoints} │ Action {CombatProse.CooldownBar(player.ActionCooldownTicks, CooldownBarWidth)} {action} │ Target {target} ({_bindings.KeyNames(KeyAction.CycleTarget)}, {_bindings.KeyNames(KeyAction.Attack)} attack)";
+        var combat = $"HP {player.HitPoints}/{player.MaxHitPoints} │ Action {CombatProse.CooldownBar(player.ActionCooldownTicks, CooldownBarWidth)} {action} │ Target {target} ({_bindings.KeyNames(KeyAction.CycleTarget)}, 1 attack)";
         return $" {combat} │ Seed {snapshot.Seed} │ Floor {snapshot.FloorNumber}/{Floors.Count} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
     }
+
+    /// <summary>Ticks as whole seconds, rounded up, so a countdown shows 1 until it is really over.</summary>
+    private static long WholeSeconds(long ticks) => (ticks + Run.TicksPerSecond - 1) / Run.TicksPerSecond;
 }

@@ -11,7 +11,7 @@ public class ActionKeyTests
     public static TheoryData<char, bool> KeysInBothModes()
     {
         var data = new TheoryData<char, bool>();
-        foreach (var key in "GOHXRT\tY")
+        foreach (var key in "GOHXRT\t")
         {
             data.Add(key, false);
             data.Add(key, true);
@@ -33,7 +33,6 @@ public class ActionKeyTests
             'R' => new RestCommand(5, Player, RestKind.Short),
             'T' => new TakeStairsCommand(5, Player),
             '\t' => new CycleTargetCommand(5, Player),
-            'Y' => new AttackCommand(5, Player),
             _ => throw new ArgumentOutOfRangeException(nameof(key)),
         };
 
@@ -135,7 +134,7 @@ public class ActionKeyTests
         [
             new PickUpCommand(0, run.PlayerId), new OpenCloseCommand(0, run.PlayerId, Direction.East), new HideCommand(0, run.PlayerId),
             new SearchCommand(0, run.PlayerId), new RestCommand(0, run.PlayerId, RestKind.Long), new TakeStairsCommand(0, run.PlayerId),
-            new CycleTargetCommand(0, run.PlayerId), new AttackCommand(0, run.PlayerId),
+            new CycleTargetCommand(0, run.PlayerId),
         ];
 
         foreach (var command in commands)

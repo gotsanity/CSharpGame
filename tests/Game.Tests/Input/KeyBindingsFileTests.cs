@@ -12,19 +12,18 @@ public class KeyBindingsFileTests
     private const string EveryActionRemapped = """
         {
           "moveNorth": "K", "moveNorthEast": "L", "moveEast": "M", "moveSouthEast": "N",
-          "moveSouth": "U", "moveSouthWest": "B", "moveWest": "J", "moveNorthWest": "`",
+          "moveSouth": "U", "moveSouthWest": "B", "moveWest": "J", "moveNorthWest": "Y",
           "pause": "P", "inventory": "V", "cast": "0", "pickUp": ";", "openClose": ",",
-          "hide": ".", "search": "/", "rest": "[", "stairs": "]", "cycleTarget": "-",
-          "attack": "="
+          "hide": ".", "search": "/", "rest": "[", "stairs": "]", "cycleTarget": "-"
         }
         """;
 
     public static TheoryData<char, char> RemappedKeys() => new()
     {
         // new key, old key
-        { 'K', 'W' }, { 'L', 'E' }, { 'M', 'D' }, { 'N', 'C' }, { 'U', 'S' }, { 'B', 'Z' }, { 'J', 'A' }, { '`', 'Q' },
+        { 'K', 'W' }, { 'L', 'E' }, { 'M', 'D' }, { 'N', 'C' }, { 'U', 'S' }, { 'B', 'Z' }, { 'J', 'A' }, { 'Y', 'Q' },
         { 'P', ' ' }, { 'V', 'I' }, { '0', 'F' }, { ';', 'G' }, { ',', 'O' }, { '.', 'H' }, { '/', 'X' }, { '[', 'R' },
-        { ']', 'T' }, { '-', '\t' }, { '=', 'Y' },
+        { ']', 'T' }, { '-', '\t' },
     };
 
     [Theory]
@@ -59,7 +58,7 @@ public class KeyBindingsFileTests
     {
         var bindings = Parsed(EveryActionRemapped);
 
-        Assert.Equal("K/J/U/M move · `/L/B/N diagonals · P pause", bindings.HelpText(chorded: false));
+        Assert.Equal("K/J/U/M move · Y/L/B/N diagonals · P pause", bindings.HelpText(chorded: false));
     }
 
     [Fact]

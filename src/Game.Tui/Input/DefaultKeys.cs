@@ -27,8 +27,5 @@ public static class DefaultKeys
         [KeyAction.Rest] = 'R',
         [KeyAction.Stairs] = 'T',
         [KeyAction.CycleTarget] = '\t',
-
-        // Every letter near the movement keys already has a default; 1 to 9 belong to the quick bar.
-        [KeyAction.Attack] = 'Y',
     };
 }
