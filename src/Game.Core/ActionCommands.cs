@@ -56,5 +56,11 @@ public sealed record RestCommand(long Tick, CreatureId Creature, RestKind Kind) 
     }
 }
 
-/// <summary>Select the next visible hostile as the target.</summary>
-public sealed record CycleTargetCommand(long Tick, CreatureId Creature) : PendingActionCommand(Tick, Creature);
+/// <summary>
+/// Select the next visible hostile as the target, in id order (a stable order), wrapping around. With no hostile
+/// in sight it clears the target. Only the player has a sight to cycle through.
+/// </summary>
+public sealed record CycleTargetCommand(long Tick, CreatureId Creature) : CreatureCommand(Tick, Creature)
+{
+    internal override void ApplyTo(World world, Creature creature) => world.CycleTarget(creature);
+}

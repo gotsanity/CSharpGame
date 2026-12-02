@@ -22,7 +22,7 @@ public abstract record Command(long Tick)
 /// <remarks>
 /// Creatures come and go (the floor above's monsters stay behind on the stairs), so a command is accepted for any
 /// creature id the run has issued, whether or not that creature is still there. When it applies to a creature that
-/// is not there, it does nothing but emit <see cref="CommandIgnored"/>.
+/// is not there, or has died since, it does nothing but emit <see cref="CommandIgnored"/>.
 /// </remarks>
 public abstract record CreatureCommand(long Tick, CreatureId Creature) : Command(Tick)
 {
@@ -108,4 +108,14 @@ public sealed record PauseCommand(long Tick) : Command(Tick)
             world.TogglePause(Tick);
         }
     }
+}
+
+/// <summary>
+/// Attack the creature's current target with its melee attack, using its action. Rejected with an
+/// <see cref="ActionRejected"/> event, changing nothing, if the action is still on cooldown, there is no target,
+/// the target is out of reach, or the world is paused.
+/// </summary>
+public sealed record AttackCommand(long Tick, CreatureId Creature) : CreatureCommand(Tick, Creature)
+{
+    internal override void ApplyTo(World world, Creature creature) => world.Attack(creature, Tick);
 }

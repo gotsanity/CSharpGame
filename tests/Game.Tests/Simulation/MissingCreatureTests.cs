@@ -11,7 +11,8 @@ public class MissingCreatureTests
 {
     private const ulong Seed = 2026;
     private static readonly CreatureId Monster = new(2);
-    private static readonly ContentCatalog Content = LoadStarterContent();
+    // Harmless monsters: these tests are about creatures leaving the world, not about a fight on the way to the stairs.
+    private static readonly ContentCatalog Content = Walker.HarmlessStarterContent();
 
     [Fact]
     public void A_monster_command_queued_past_the_stairs_is_ignored_and_the_run_replays()
@@ -81,12 +82,5 @@ public class MissingCreatureTests
         var replay = Run.Replay(run.Record(), Content);
         Assert.Equal(run.Snapshot(), replay.Snapshot());
         Assert.Equal(run.Events, replay.Events);
-    }
-
-    private static ContentCatalog LoadStarterContent()
-    {
-        var result = StarterContent.Load();
-        Assert.True(result.Succeeded, result.Describe());
-        return result.Content!;
     }
 }

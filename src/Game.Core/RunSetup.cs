@@ -19,4 +19,10 @@ public sealed record CreatureSetup(Position Position)
 
     /// <summary>Whether it starts carrying a freshly lit torch.</summary>
     public bool CarriesLitTorch { get; init; }
+
+    /// <summary>
+    /// The monster it is, hostile to the player and fighting with the stat block's AC, hit points and first melee
+    /// attack; null for the player, or a creature that fights with the player's loadout and is not hostile.
+    /// </summary>
+    public MonsterDefinition? Monster { get; init; }
 }

@@ -31,8 +31,14 @@ public sealed record RunSnapshot(
     /// <summary>Where the stairs down are, or null where there are none: on the last floor, or a hand-built one.</summary>
     public required Position? Stairs { get; init; }
 
-    /// <summary>The other creatures the player can see right now, in id order.</summary>
-    public IEnumerable<CreatureSnapshot> VisibleCreatures => Creatures.Where(c => c.Id != PlayerId && Sight.CanSee(c.Position));
+    /// <summary>Whether the run is over: the player has died, and the world has stopped.</summary>
+    public bool Ended { get; init; }
+
+    /// <summary>The other living creatures the player can see right now, in id order.</summary>
+    public IEnumerable<CreatureSnapshot> VisibleCreatures => Creatures.Where(c => c.Id != PlayerId && !c.IsDead && Sight.CanSee(c.Position));
+
+    /// <summary>The creature the player has selected to attack, if any: the nearest visible hostile unless Tab picked another.</summary>
+    public CreatureSnapshot? Target => Player.Target is { } target ? Creatures.Single(c => c.Id == target) : null;
 }
 
 /// <param name="Id">The creature's id.</param>
@@ -66,4 +72,22 @@ public sealed record CreatureSnapshot(
 
     /// <summary>The monster's map glyph, from its content; null when <see cref="MonsterId"/> is.</summary>
     public char? Glyph { get; init; }
+
+    public int HitPoints { get; init; }
+
+    public int MaxHitPoints { get; init; }
+
+    public int ArmorClass { get; init; }
+
+    /// <summary>Dead creatures stay in the snapshot (so ids stay valid), but no longer act, block or show on the map.</summary>
+    public bool IsDead { get; init; }
+
+    /// <summary>Whether it is hostile to the player: every monster is.</summary>
+    public bool IsHostile { get; init; }
+
+    /// <summary>World ticks until its action is ready again, out of <see cref="Run.TicksPerRound"/>; 0 when ready.</summary>
+    public int ActionCooldownTicks { get; init; }
+
+    /// <summary>The creature it has selected to attack, if any.</summary>
+    public CreatureId? Target { get; init; }
 }

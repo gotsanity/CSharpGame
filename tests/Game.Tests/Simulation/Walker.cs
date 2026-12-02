@@ -1,3 +1,4 @@
+using Game.Content;
 using Game.Core;
 
 namespace Game.Tests.Simulation;
@@ -6,24 +7,48 @@ namespace Game.Tests.Simulation;
 internal static class Walker
 {
     /// <summary>
+    /// The starter content with every monster's attacks removed: the same monsters, picked and placed the same
+    /// way, that follow the player without fighting, for tests about walking a floor rather than about combat.
+    /// </summary>
+    public static ContentCatalog Harmless(ContentCatalog content) =>
+        new(content.Monsters.Select(m => m with { Attacks = new ValueList<MonsterAttack>([]) }), content.Weapons, content.Armor);
+
+    /// <summary>The starter content, made <see cref="Harmless"/>.</summary>
+    public static ContentCatalog HarmlessStarterContent()
+    {
+        var result = StarterContent.Load();
+        Assert.True(result.Succeeded, result.Describe());
+        return Harmless(result.Content!);
+    }
+
+    /// <summary>
     /// Walks the player to <paramref name="target"/> along a shortest 8-way path over floor tiles, stopping on it.
     /// Each step is a move pressed and released, then the 10 ticks a 30-ft creature needs before its next step.
+    /// The path is worked out afresh before each step around the other living creatures, which block movement;
+    /// when they block every way, the player waits a moment.
     /// </summary>
     public static void WalkTo(Run run, Position target)
     {
-        foreach (var direction in Path(run.Snapshot().Map, run.Snapshot().Player.Position, target))
+        for (var attempts = 0; run.Snapshot().Player.Position != target; attempts++)
         {
-            var tick = run.Snapshot().Tick;
-            run.Submit(new MoveCommand(tick, run.PlayerId, direction));
-            run.Submit(new StopCommand(tick + 1, run.PlayerId));
+            Assert.True(attempts < 2000, $"could not walk to {target}");
+            var snapshot = run.Snapshot();
+            var tick = snapshot.Tick;
+            if (FirstStep(snapshot, target) is { } direction)
+            {
+                run.Submit(new MoveCommand(tick, run.PlayerId, direction));
+                run.Submit(new StopCommand(tick + 1, run.PlayerId));
+            }
+
             run.Advance(10);
         }
-
-        Assert.Equal(target, run.Snapshot().Player.Position);
     }
 
-    private static List<Direction> Path(TileMap map, Position from, Position to)
+    private static Direction? FirstStep(RunSnapshot snapshot, Position to)
     {
+        var map = snapshot.Map;
+        var from = snapshot.Player.Position;
+        var blocked = snapshot.Creatures.Where(c => !c.IsDead && c.Id != snapshot.PlayerId).Select(c => c.Position).ToHashSet();
         var cameFrom = new Dictionary<Position, (Position From, Direction Direction)>();
         var frontier = new Queue<Position>([from]);
         var seen = new HashSet<Position> { from };
@@ -32,7 +57,7 @@ internal static class Walker
             foreach (var direction in Enum.GetValues<Direction>())
             {
                 var next = position.Step(direction);
-                if (map[next] == Tile.Floor && seen.Add(next))
+                if (map[next] == Tile.Floor && !blocked.Contains(next) && seen.Add(next))
                 {
                     cameFrom[next] = (position, direction);
                     frontier.Enqueue(next);
@@ -40,14 +65,17 @@ internal static class Walker
             }
         }
 
-        Assert.True(seen.Contains(to), $"{to} cannot be reached from {from}");
-        var path = new List<Direction>();
-        for (var position = to; position != from; position = cameFrom[position].From)
+        if (!seen.Contains(to))
         {
-            path.Add(cameFrom[position].Direction);
+            return null;
         }
 
-        path.Reverse();
-        return path;
+        var step = to;
+        while (cameFrom[step].From != from)
+        {
+            step = cameFrom[step].From;
+        }
+
+        return cameFrom[step].Direction;
     }
 }
