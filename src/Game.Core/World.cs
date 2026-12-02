@@ -145,6 +145,11 @@ internal sealed partial class World
         }
 
         AdvanceMonsters(tick);
+        if (Ended)
+        {
+            // The player died this tick: nothing else moves, burns or counts as elapsed.
+            return;
+        }
 
         var sightChanged = false;
         foreach (var creature in _creatures)

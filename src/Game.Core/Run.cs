@@ -286,7 +286,9 @@ public sealed class Run
 
     private void Step()
     {
-        if (_pending.Remove(_tick, out var commands))
+        // Once the player has died the run is over: later commands are dropped, neither applied nor recorded, so a
+        // front end can keep sending (key releases, say) while the death screen is up.
+        if (_pending.Remove(_tick, out var commands) && !_world.Ended)
         {
             foreach (var command in commands)
             {

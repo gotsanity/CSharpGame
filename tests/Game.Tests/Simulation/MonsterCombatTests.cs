@@ -126,21 +126,36 @@ public class MonsterCombatTests
     }
 
     [Fact]
-    public void After_the_run_ends_the_world_stops_and_the_players_commands_are_ignored()
+    public void After_the_run_ends_the_world_stops_and_further_commands_are_dropped()
     {
         var run = Fighters.Create(5, Layouts.Parse(Layouts.WithTorch, Fighters.As(Fighters.Ogreish), "#####", "#@c.#", "#####"));
         run.Advance(600);
         var ended = run.Snapshot();
+        var events = run.Events.Count;
+        var recorded = run.Record().Commands.Count;
 
         run.Submit(new AttackCommand(ended.Tick, Player));
-        run.Submit(new MoveCommand(ended.Tick, Player, Direction.North));
+        run.Submit(new MoveCommand(ended.Tick, new CreatureId(2), Direction.North));
+        run.Submit(new TogglePauseCommand(ended.Tick + 1));
         run.Advance(100);
 
-        Assert.Equal(ended.WorldTick, run.Snapshot().WorldTick);
-        Assert.Equal(ended.Creatures, run.Snapshot().Creatures);
-        Assert.Equal(
-            [new CommandIgnored(ended.Tick, Player, IgnoredBecause.CreatureGone), new CommandIgnored(ended.Tick, Player, IgnoredBecause.CreatureGone)],
-            run.EventsSince(run.Events.Count - 2));
+        Assert.Equal(ended with { Tick = ended.Tick + 100 }, run.Snapshot());
+        Assert.Equal(events, run.Events.Count);
+        Assert.Equal(recorded, run.Record().Commands.Count);
+    }
+
+    [Fact]
+    public void Nothing_else_happens_in_the_tick_the_player_dies()
+    {
+        var run = Fighters.Create(5, Layouts.Parse(Layouts.WithTorch, Fighters.As(Fighters.Ogreish), "#####", "#@c.#", "#####"));
+        var torch = run.Snapshot().Player.TorchTicksLeft;
+
+        run.Advance(600);
+
+        // The torch burned on every world tick before the fatal one, and the fatal tick itself went no further.
+        var killed = run.EventsOf<RunEnded>().Single();
+        Assert.Equal(torch - killed.Tick, run.Snapshot().Player.TorchTicksLeft);
+        Assert.Equal(killed.Tick, run.Snapshot().WorldTick);
     }
 
     [Fact]
