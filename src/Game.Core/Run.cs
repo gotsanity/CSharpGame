@@ -266,7 +266,7 @@ public sealed class Run
         var taken = new HashSet<Position>();
         foreach (var creature in setup.Creatures)
         {
-            if (setup.Map[creature.Position] != Tile.Floor || !taken.Add(creature.Position))
+            if (!setup.Map[creature.Position].IsWalkable() || !taken.Add(creature.Position))
             {
                 throw new ArgumentException($"A creature at {creature.Position} must stand on a free floor tile.", nameof(setup));
             }
@@ -301,7 +301,7 @@ public sealed class Run
             for (var x = 0; x < map.Width; x++)
             {
                 var tile = new Position(x, y);
-                if (map[tile] != Tile.Floor || _world.IsOccupied(tile) || !_world.CanStartIn(tile))
+                if (!map[tile].IsWalkable() || _world.IsOccupied(tile) || !_world.CanStartIn(tile))
                 {
                     continue;
                 }

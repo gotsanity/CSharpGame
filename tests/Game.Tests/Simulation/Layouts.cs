@@ -3,8 +3,8 @@ using Game.Core;
 namespace Game.Tests.Simulation;
 
 /// <summary>
-/// Hand-built floors for tests, drawn as ASCII: <c>#</c> wall, <c>.</c> floor, <c>@</c> the player and <c>c</c>
-/// another creature (each standing on floor). Other creatures are added in reading order.
+/// Hand-built floors for tests, drawn as ASCII: <c>#</c> wall, <c>.</c> floor, <c>:</c> rubble, <c>@</c> the
+/// player and <c>c</c> another creature (each standing on floor). Other creatures are added in reading order.
 /// </summary>
 internal static class Layouts
 {
@@ -58,7 +58,12 @@ internal static class Layouts
 
     /// <summary>Draws the explored map: the tile's own glyph where explored, a space elsewhere.</summary>
     public static string[] DrawExplored(RunSnapshot snapshot) =>
-        Draw(snapshot.Map, p => !snapshot.Explored[p] ? ' ' : snapshot.Map[p] == Tile.Wall ? '#' : '.');
+        Draw(snapshot.Map, p => !snapshot.Explored[p] ? ' ' : snapshot.Map[p] switch
+        {
+            Tile.Wall => '#',
+            Tile.Rubble => ':',
+            _ => '.',
+        });
 
     private static string[] Draw(TileMap map, Func<Position, char> glyph)
     {

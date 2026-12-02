@@ -6,6 +6,21 @@ public enum Tile
 {
     Wall,
     Floor,
+
+    /// <summary>Floor strewn with rubble: walkable and see-through, but difficult terrain.</summary>
+    Rubble,
+}
+
+/// <summary>What each kind of tile means for creatures moving over it.</summary>
+public static class TileRules
+{
+    /// <summary>Whether a creature can stand on and move into the tile: anything but wall.</summary>
+    public static bool IsWalkable(this Tile tile) => tile != Tile.Wall;
+
+    /// <summary>
+    /// Whether the tile is difficult terrain, where every 5 ft moved into it costs 10 ft (SRD 5.2.1). Only rubble is.
+    /// </summary>
+    public static bool IsDifficult(this Tile tile) => tile == Tile.Rubble;
 }
 
 /// <summary>An immutable grid of tiles. Positions outside the grid read as <see cref="Tile.Wall"/>.</summary>
@@ -50,8 +65,8 @@ public sealed class TileMap : IEquatable<TileMap>
     }
 
     /// <summary>
-    /// A hand-drawn floor, one string per row from north to south: <c>#</c> is wall and <c>.</c> is floor. Rows
-    /// must all be the same length.
+    /// A hand-drawn floor, one string per row from north to south: <c>#</c> is wall, <c>.</c> is floor and
+    /// <c>:</c> is rubble. Rows must all be the same length.
     /// </summary>
     public static TileMap FromRows(params IReadOnlyList<string> rows)
     {
@@ -76,7 +91,8 @@ public sealed class TileMap : IEquatable<TileMap>
                 {
                     '#' => Tile.Wall,
                     '.' => Tile.Floor,
-                    _ => throw new ArgumentException($"'{glyph}' is not a tile; use '#' or '.'.", nameof(rows)),
+                    ':' => Tile.Rubble,
+                    _ => throw new ArgumentException($"'{glyph}' is not a tile; use '#', '.' or ':'.", nameof(rows)),
                 });
             }
         }

@@ -100,7 +100,8 @@ internal sealed class Creature
 
     /// <summary>
     /// Progress toward the next step, in foot-ticks (see <see cref="CreatureSnapshot.StepCost"/>). A creature at
-    /// rest has a whole step banked, so a fresh move steps on its first tick (ADR-0001); it never banks more.
+    /// rest has a whole step banked, so a fresh move steps on its first tick (ADR-0001); it never banks more. A
+    /// step into difficult terrain leaves it below zero, owing the extra 5 ft.
     /// </summary>
     public int MovementBudget { get; private set; } = CreatureSnapshot.StepCost;
 
@@ -123,10 +124,12 @@ internal sealed class Creature
 
         var from = Position;
         var to = from.Step(heading);
-        if (map[to] == Tile.Floor && !isOccupied(to))
+        if (map[to].IsWalkable() && !isOccupied(to))
         {
+            // A step into difficult terrain is taken as soon as a normal step is paid for; the extra 5 ft it
+            // costs is owed, so the budget goes below zero and the next step waits until it is paid off.
             Position = to;
-            MovementBudget -= CreatureSnapshot.StepCost;
+            MovementBudget -= map[to].IsDifficult() ? 2 * CreatureSnapshot.StepCost : CreatureSnapshot.StepCost;
             events.Add(new CreatureMoved(tick, Id, from, to));
             return true;
         }
