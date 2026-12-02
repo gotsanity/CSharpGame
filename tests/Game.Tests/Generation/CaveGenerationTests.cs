@@ -118,14 +118,77 @@ public class CaveGenerationTests
     }
 
     [Fact]
-    public void Room_based_floors_have_no_rubble()
+    public void Tunnels_wander_rather_than_running_straight()
+    {
+        var longTunnels = 0;
+        var winding = 0;
+        var detours = 0;
+        foreach (var floor in ManyCaves())
+        {
+            var chambers = floor.Rooms.Rooms.SelectMany(room => RoomFloor(floor, room)).ToHashSet();
+            foreach (var edge in floor.Rooms.Edges)
+            {
+                var tunnel = Tunnel(floor.Tiles, chambers, edge.DoorA, edge.DoorB);
+                if (tunnel.Count < 6)
+                {
+                    continue; // Only a few tiles through a seam: no room to wander.
+                }
+
+                var shortest = Math.Abs(edge.DoorA.X - edge.DoorB.X) + Math.Abs(edge.DoorA.Y - edge.DoorB.Y) + 1;
+                longTunnels++;
+                winding += Turns(tunnel) >= 2 ? 1 : 0;
+                detours += tunnel.Count > shortest ? 1 : 0;
+            }
+        }
+
+        // Dug the shortest way, tunnels of 6 tiles or more bend twice only about half the time and almost never
+        // detour; with a random cost for each tile dug they bend most of the time and detour now and then.
+        Assert.True(winding * 10 > longTunnels * 7, $"only {winding} of {longTunnels} long tunnels bend twice or more");
+        Assert.True(detours * 20 > longTunnels, $"only {detours} of {longTunnels} long tunnels take a detour");
+    }
+
+    [Theory]
+    [InlineData(GeneratorType.Bsp)]
+    [InlineData(GeneratorType.Mst)]
+    public void Room_based_floors_have_no_rubble(GeneratorType generator)
     {
         for (ulong seed = 0; seed < 50; seed++)
         {
-            var floor = FloorGeneration.Generate(seed, 1, GeneratorType.Bsp);
+            var floor = FloorGeneration.Generate(seed, 1, generator);
             Assert.DoesNotContain(WalkableTiles(floor.Tiles), tile => floor.Tiles[tile] == Tile.Rubble);
         }
     }
+
+    /// <summary>A tunnel's tiles in order, from one doorway to the other, by the shortest way through its tiles.</summary>
+    private static List<Position> Tunnel(TileMap tiles, HashSet<Position> chambers, Position from, Position to)
+    {
+        var cameFrom = new Dictionary<Position, Position> { [from] = from };
+        var frontier = new Queue<Position>([from]);
+        while (frontier.TryDequeue(out var position) && position != to)
+        {
+            foreach (var direction in new[] { Direction.North, Direction.East, Direction.South, Direction.West })
+            {
+                var next = position.Step(direction);
+                if (tiles[next].IsWalkable() && !chambers.Contains(next) && cameFrom.TryAdd(next, position))
+                {
+                    frontier.Enqueue(next);
+                }
+            }
+        }
+
+        var path = new List<Position> { to };
+        while (path[^1] != from)
+        {
+            path.Add(cameFrom[path[^1]]);
+        }
+
+        return path;
+    }
+
+    /// <summary>How many times a path changes direction.</summary>
+    private static int Turns(List<Position> path) =>
+        Enumerable.Range(2, Math.Max(0, path.Count - 2)).Count(i =>
+            (path[i].X - path[i - 1].X, path[i].Y - path[i - 1].Y) != (path[i - 1].X - path[i - 2].X, path[i - 1].Y - path[i - 2].Y));
 
     private static List<Position> WalkableTiles(TileMap tiles) =>
         (from y in Enumerable.Range(0, tiles.Height)

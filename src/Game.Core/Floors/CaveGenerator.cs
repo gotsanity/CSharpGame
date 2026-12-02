@@ -19,7 +19,8 @@ namespace Game.Core;
 /// Tunnels follow the same rules as BSP corridors (<see cref="RoomLayout.CanCarveCorridor"/>): a tunnel leaves a
 /// chamber through one doorway, a rock tile next to the chamber, then keeps clear of every chamber's surrounding
 /// rock and of every other tunnel until it enters the other chamber through its doorway. So each tunnel joins
-/// exactly its two chambers. The tunnels first join the chambers in a spanning tree; the shared step then adds
+/// exactly its two chambers. Each tunnel is dug the cheapest way, every rock tile having a random dig cost drawn
+/// once per layout, so tunnels wander rather than run straight. The tunnels first join the chambers in a spanning tree; the shared step then adds
 /// loops between other touching zones, except to three of the tree's dead ends, which are kept as dead ends so a
 /// floor always has one besides the start and the stairs.
 /// </para>
@@ -50,26 +51,15 @@ internal sealed class CaveGenerator : IRoomGenerator
     /// <summary>One in this many chamber tiles outside the chamber's bounds is rubble.</summary>
     private const int RubbleOneIn = 8;
 
-    // Per tile, for the layout being built: the chamber it is floor of, and the chamber whose surrounding rock it
-    // is part of; NoChamber if none.
-    private const int NoChamber = -1;
-    private int[] _chamberOf = [];
-    private int[] _rockOf = [];
-
-    // The chambers kept as dead ends once the spanning tree is built; empty while it is being built.
-    private HashSet<int> _pockets = [];
+    /// <summary>A tunnel step through rock costs from 1 up to this, drawn per tile, so tunnels wander.</summary>
+    public const int MaxDigCost = 9;
 
     public RoomLayout? Build(GameRandom random)
     {
         var zones = Zones(random);
         var open = Smooth(Fill(zones, random), Growable(zones));
 
-        var layout = new RoomLayout(MapWidth, MapHeight);
-        _pockets = [];
-        _chamberOf = new int[MapWidth * MapHeight];
-        _rockOf = new int[MapWidth * MapHeight];
-        Array.Fill(_chamberOf, NoChamber);
-        Array.Fill(_rockOf, NoChamber);
+        var layout = new CaveLayout(random);
 
         var chambers = new List<List<Position>>();
         foreach (var zone in zones)
@@ -81,8 +71,7 @@ internal sealed class CaveGenerator : IRoomGenerator
             }
 
             var room = new Room(chambers.Count, LargestRectangle(chamber, Interior(zone)), zone);
-            layout.AddChamber(room, chamber);
-            Mark(room.Id, chamber);
+            layout.AddCaveChamber(room, chamber);
             chambers.Add(chamber);
         }
 
@@ -100,7 +89,7 @@ internal sealed class CaveGenerator : IRoomGenerator
         }
 
         Shuffle(leaves, random);
-        _pockets = [.. leaves.Take(Pockets)];
+        layout.Pockets.UnionWith(leaves.Take(Pockets));
 
         for (var a = 0; a < layout.Rooms.Count; a++)
         {
@@ -117,7 +106,7 @@ internal sealed class CaveGenerator : IRoomGenerator
         // Caves have loops: a layout with no room for one that keeps clear of the pockets is laid out again. While
         // no loop is carved, the first loop tried that fits is carved, so the shared step is sure to add one.
         if (!layout.LoopCandidates.Exists(pair =>
-            !_pockets.Contains(pair.A) && !_pockets.Contains(pair.B) && FindTunnel(layout, pair, random) is not null))
+            !layout.Pockets.Contains(pair.A) && !layout.Pockets.Contains(pair.B) && FindTunnel(layout, pair) is not null))
         {
             return null;
         }
@@ -127,86 +116,91 @@ internal sealed class CaveGenerator : IRoomGenerator
 
     public RoomEdge? Join(RoomLayout layout, RoomPair pair, GameRandom random)
     {
-        var (a, b) = (layout.Rooms[pair.A], layout.Rooms[pair.B]);
+        if (layout is not CaveLayout cave)
+        {
+            throw new ArgumentException("Caves join only the layouts they build.", nameof(layout));
+        }
+
+        var (a, b) = (cave.Rooms[pair.A], cave.Rooms[pair.B]);
         if (!Touch(a.Area, b.Area))
         {
             throw new InvalidOperationException($"Chambers {pair} are not in touching zones.");
         }
 
-        if (_pockets.Contains(a.Id) || _pockets.Contains(b.Id) || FindTunnel(layout, pair, random) is not { } tiles)
+        if (cave.Pockets.Contains(a.Id) || cave.Pockets.Contains(b.Id) || FindTunnel(cave, pair) is not { } tiles)
         {
             return null;
         }
 
-        layout.CarveCorridor(tiles);
+        cave.CarveCorridor(tiles);
         return new RoomEdge(a.Id, b.Id, tiles[^1], tiles[0]);
     }
 
     /// <summary>
-    /// The shortest tunnel that fits between two chambers, from B's doorway back to A's, or null if none fits.
-    /// Nothing is carved.
+    /// The cheapest tunnel that fits between two chambers, from B's doorway back to A's, or null if none fits. Each
+    /// tile dug costs the layout's dig cost for it, so tunnels wander rather than run dead straight. Nothing is
+    /// carved.
     /// </summary>
-    private List<Position>? FindTunnel(RoomLayout layout, RoomPair pair, GameRandom random)
+    private static List<Position>? FindTunnel(CaveLayout layout, RoomPair pair)
     {
         var (a, b) = (layout.Rooms[pair.A], layout.Rooms[pair.B]);
 
         // A tunnel stays within the two zones it joins.
         bool Within(Position position) => a.Area.Contains(position) || b.Area.Contains(position);
 
-        bool IsDoorway(Position position, int chamber) =>
-            _rockOf[Index(position)] == chamber
-            && layout.IsClearOfCorridors(position)
-            && OrthogonalSteps.Any(direction => _chamberOf[Index(position.Step(direction))] == chamber);
-
-        // Breadth-first from every usable doorway of chamber A, in a random order so tunnels vary.
-        var doorways = new List<Position>();
+        // Dijkstra from every usable doorway of chamber A. Each entry carries the order it was queued in, so equal
+        // costs come out first in, first out, and the search is the same on every run (ADR-0003).
+        var cost = new Dictionary<Position, int>();
+        var cameFrom = new Dictionary<Position, Position?>();
+        var frontier = new PriorityQueue<Position, (int Cost, int Order)>();
+        var queued = 0;
         for (var y = a.Area.Y; y < a.Area.Bottom; y++)
         {
             for (var x = a.Area.X; x < a.Area.Right; x++)
             {
-                var position = new Position(x, y);
-                if (IsDoorway(position, a.Id))
+                var doorway = new Position(x, y);
+                if (layout.IsDoorway(doorway, a.Id))
                 {
-                    doorways.Add(position);
+                    cost[doorway] = layout.DigCost(doorway);
+                    cameFrom[doorway] = null;
+                    frontier.Enqueue(doorway, (cost[doorway], queued++));
                 }
             }
         }
 
-        Shuffle(doorways, random);
-        var cameFrom = new Dictionary<Position, Position?>();
-        var frontier = new Queue<Position>();
-        foreach (var doorway in doorways)
+        while (frontier.TryDequeue(out var position, out var priority))
         {
-            cameFrom[doorway] = null;
-            frontier.Enqueue(doorway);
-        }
+            if (priority.Cost > cost[position])
+            {
+                continue;
+            }
 
-        while (frontier.TryDequeue(out var position))
-        {
+            if (layout.IsDoorway(position, b.Id))
+            {
+                // Walk back to A's doorway: B's doorway first, A's last.
+                var tiles = new List<Position>();
+                for (Position? at = position; at is { } step; at = cameFrom[step])
+                {
+                    tiles.Add(step);
+                }
+
+                return tiles;
+            }
+
             foreach (var direction in OrthogonalSteps)
             {
                 var next = position.Step(direction);
-                if (cameFrom.ContainsKey(next) || !Within(next))
+                if (!Within(next) || !(layout.CanCarveCorridor(next) || layout.IsDoorway(next, b.Id)))
                 {
                     continue;
                 }
 
-                if (IsDoorway(next, b.Id))
+                var reached = priority.Cost + layout.DigCost(next);
+                if (!cost.TryGetValue(next, out var known) || reached < known)
                 {
-                    // Walk back to A's doorway: B's doorway first, A's last.
-                    var tiles = new List<Position> { next };
-                    for (Position? at = position; at is { } step; at = cameFrom[step])
-                    {
-                        tiles.Add(step);
-                    }
-
-                    return tiles;
-                }
-
-                if (layout.CanCarveCorridor(next))
-                {
+                    cost[next] = reached;
                     cameFrom[next] = position;
-                    frontier.Enqueue(next);
+                    frontier.Enqueue(next, (reached, queued++));
                 }
             }
         }
@@ -403,32 +397,9 @@ internal sealed class CaveGenerator : IRoomGenerator
         return best;
     }
 
-    private void Mark(int id, List<Position> chamber)
-    {
-        foreach (var position in chamber)
-        {
-            _chamberOf[Index(position)] = id;
-        }
-
-        foreach (var position in chamber)
-        {
-            for (var dy = -1; dy <= 1; dy++)
-            {
-                for (var dx = -1; dx <= 1; dx++)
-                {
-                    var near = Index(new Position(position.X + dx, position.Y + dy));
-                    if (_chamberOf[near] == NoChamber)
-                    {
-                        _rockOf[near] = id;
-                    }
-                }
-            }
-        }
-    }
-
     /// <summary>Joins the chambers in a spanning tree of tunnels between touching zones, trying pairs in a random order.</summary>
     /// <returns>False if some chambers could not be reached.</returns>
-    private bool JoinInTree(RoomLayout layout, GameRandom random)
+    private bool JoinInTree(CaveLayout layout, GameRandom random)
     {
         var count = layout.Rooms.Count;
         var pairs = new List<RoomPair>();
@@ -497,4 +468,75 @@ internal sealed class CaveGenerator : IRoomGenerator
     }
 
     private static int Index(Position position) => position.Y * MapWidth + position.X;
+}
+
+/// <summary>
+/// A cave in progress: a room layout whose rooms are chambers, which also knows, tile by tile, which chamber each
+/// floor tile and each tile of surrounding rock belongs to, which chambers are kept as dead ends, and what digging
+/// each tile costs.
+/// </summary>
+internal sealed class CaveLayout : RoomLayout
+{
+    private const int NoChamber = -1;
+
+    private readonly int[] _chamberOf;
+    private readonly int[] _rockOf;
+    private readonly int[] _digCost;
+
+    /// <summary>A layout of the cave generator's size, with a dig cost drawn for every tile in reading order.</summary>
+    public CaveLayout(GameRandom random)
+        : base(CaveGenerator.MapWidth, CaveGenerator.MapHeight)
+    {
+        _chamberOf = new int[Width * Height];
+        _rockOf = new int[Width * Height];
+        Array.Fill(_chamberOf, NoChamber);
+        Array.Fill(_rockOf, NoChamber);
+        _digCost = new int[Width * Height];
+        for (var i = 0; i < _digCost.Length; i++)
+        {
+            _digCost[i] = random.NextInt(1, CaveGenerator.MaxDigCost + 1);
+        }
+    }
+
+    /// <summary>The chambers kept as dead ends once the spanning tree is built: no loop may join them.</summary>
+    public HashSet<int> Pockets { get; } = [];
+
+    /// <summary>Adds a chamber, and records its floor and the rock around it, diagonals included, as its own.</summary>
+    public void AddCaveChamber(Room room, IReadOnlyCollection<Position> floor)
+    {
+        base.AddChamber(room, floor);
+        foreach (var position in floor)
+        {
+            _chamberOf[Index(position)] = room.Id;
+        }
+
+        foreach (var position in floor)
+        {
+            for (var dy = -1; dy <= 1; dy++)
+            {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    var near = Index(new Position(position.X + dx, position.Y + dy));
+                    if (_chamberOf[near] == NoChamber)
+                    {
+                        _rockOf[near] = room.Id;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a tunnel may enter <paramref name="chamber"/> at <paramref name="position"/>: rock next to that
+    /// chamber alone, beside one of its floor tiles, and clear of every tunnel.
+    /// </summary>
+    public bool IsDoorway(Position position, int chamber) =>
+        _rockOf[Index(position)] == chamber
+        && IsClearOfCorridors(position)
+        && OrthogonalSteps.Any(direction => _chamberOf[Index(position.Step(direction))] == chamber);
+
+    /// <summary>What digging a tunnel through <paramref name="position"/> costs.</summary>
+    public int DigCost(Position position) => _digCost[Index(position)];
+
+    private int Index(Position position) => position.Y * Width + position.X;
 }

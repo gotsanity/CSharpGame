@@ -9,7 +9,7 @@ namespace Game.Core;
 /// allows, so a corridor never touches a third room's floor or another corridor, even diagonally. Each
 /// corridor's tiles therefore join exactly the two rooms of its edge, through one doorway in each room's wall.
 /// </remarks>
-internal sealed class RoomLayout
+internal class RoomLayout
 {
     private readonly Tile[] _tiles;
 
