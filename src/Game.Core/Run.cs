@@ -24,6 +24,7 @@ public sealed class Run
 
     private readonly ulong _seed;
     private readonly RunSetup? _setup;
+    private readonly ContentFingerprint? _content;
     private readonly World _world;
     private readonly SortedDictionary<long, List<Command>> _pending = [];
     private readonly List<GameEvent> _events = [];
@@ -35,6 +36,7 @@ public sealed class Run
     {
         _seed = seed;
         _setup = setup;
+        _content = FingerprintOf(content);
         _eventsView = _events.AsReadOnly();
         var random = new GameRandom(seed);
         if (setup is null)
@@ -93,16 +95,35 @@ public sealed class Run
         return new(seed, setup, content ?? ContentCatalog.Empty);
     }
 
-    /// <summary>Rebuilds a run from its record alone: same seed, same commands, advanced to the same tick.</summary>
-    public static Run Replay(RunRecord record)
+    /// <summary>
+    /// Rebuilds a run that was created without content from its record alone. Throws if the record was made with
+    /// content: replay that with <see cref="Replay(RunRecord, ContentCatalog?)"/> and the same content.
+    /// </summary>
+    public static Run Replay(RunRecord record) => Replay(record, content: null);
+
+    /// <summary>
+    /// Rebuilds a run from its record and the content it was created from (null for none): same seed, same setup,
+    /// same commands, advanced to the same tick. Throws if the content's fingerprint is not the one the record pins,
+    /// since different content would silently give a different run (ADR-0003).
+    /// </summary>
+    public static Run Replay(RunRecord record, ContentCatalog? content)
     {
         ArgumentNullException.ThrowIfNull(record);
+        var given = FingerprintOf(content ?? ContentCatalog.Empty);
+        if (given != record.ContentFingerprint)
+        {
+            throw new ArgumentException(
+                $"The record was made with {Describe(record.ContentFingerprint)} but the replay was given {Describe(given)}. "
+                + "Replay with the same content the run was created from.",
+                nameof(content));
+        }
+
         if (record.Commands.Any(c => c.Tick >= record.FinalTick))
         {
             throw new ArgumentException("Every recorded command must apply before the record's final tick.", nameof(record));
         }
 
-        var run = record.Setup is null ? Create(record.Seed) : Create(record.Seed, record.Setup);
+        var run = Create(record.Seed, record.Setup, content);
         foreach (var command in record.Commands)
         {
             run.Submit(command);
@@ -136,9 +157,10 @@ public sealed class Run
 
     /// <summary>
     /// The seed, every command applied so far in the order it applied, and the current tick: enough for
-    /// <see cref="Replay"/> to reproduce this run exactly (ADR-0003). Commands queued for later ticks are not included.
+    /// <see cref="Replay(RunRecord, ContentCatalog?)"/>, given the same content, to reproduce this run exactly (ADR-0003).
+    /// The record pins that content by fingerprint. Commands queued for later ticks are not included.
     /// </summary>
-    public RunRecord Record() => new(_seed, new ValueList<Command>(_inputLog), _tick, _setup);
+    public RunRecord Record() => new(_seed, new ValueList<Command>(_inputLog), _tick, _setup, _content);
 
     /// <summary>
     /// Queue a command. Throws, and queues nothing, if its tick has already been processed or it cannot
@@ -173,6 +195,12 @@ public sealed class Run
             Sight = _world.Sight,
             Explored = _world.SnapshotExplored(),
         };
+
+    /// <summary>A run without content (or with empty content) records no fingerprint.</summary>
+    private static ContentFingerprint? FingerprintOf(ContentCatalog content) => content.IsEmpty ? null : content.Fingerprint;
+
+    private static string Describe(ContentFingerprint? fingerprint) =>
+        fingerprint is { } f ? $"content with fingerprint {f}" : "no content";
 
     private static void Validate(RunSetup setup)
     {

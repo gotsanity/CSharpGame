@@ -3,12 +3,29 @@ namespace Game.Core;
 /// <summary>
 /// Behavior that content data cannot describe, written in C# and referred to from the data by
 /// <see cref="Name"/>. The content loader resolves names against a registry, so a loaded entry holds the
-/// script itself and an unknown name never gets as far as a run.
+/// script itself and an unknown name never gets as far as a run. Scripts are equal when their names are, so content
+/// compares (and fingerprints) by value whichever registry instance it was loaded against.
 /// </summary>
-public abstract class BehaviorScript
+public abstract class BehaviorScript : IEquatable<BehaviorScript>
 {
     /// <summary>The name content data uses for this script, e.g. "nimble-escape".</summary>
     public abstract string Name { get; }
+
+    public bool Equals(BehaviorScript? other) => other is not null && string.Equals(Name, other.Name, StringComparison.Ordinal);
+
+    public override bool Equals(object? obj) => Equals(obj as BehaviorScript);
+
+    // Deterministic on purpose (ADR-0003): string hashes are randomized per process.
+    public override int GetHashCode()
+    {
+        var hash = 17;
+        foreach (var c in Name)
+        {
+            hash = unchecked((hash * 31) + c);
+        }
+
+        return hash;
+    }
 
     public override string ToString() => Name;
 }
@@ -161,11 +178,13 @@ public sealed record ArmorDefinition(
 /// </summary>
 public sealed record ContentCatalog
 {
+    /// <summary>Throws if two entries of one kind share an id.</summary>
     public ContentCatalog(IEnumerable<MonsterDefinition> monsters, IEnumerable<WeaponDefinition> weapons, IEnumerable<ArmorDefinition> armor)
     {
-        Monsters = new ValueList<MonsterDefinition>(monsters.OrderBy(m => m.Id, StringComparer.Ordinal));
-        Weapons = new ValueList<WeaponDefinition>(weapons.OrderBy(w => w.Id, StringComparer.Ordinal));
-        Armor = new ValueList<ArmorDefinition>(armor.OrderBy(a => a.Id, StringComparer.Ordinal));
+        Monsters = Sorted(monsters, m => m.Id, "monster");
+        Weapons = Sorted(weapons, w => w.Id, "weapon");
+        Armor = Sorted(armor, a => a.Id, "armor");
+        Fingerprint = ContentFingerprint.Of(this);
     }
 
     /// <summary>No content at all. A run created from it holds only the player.</summary>
@@ -176,4 +195,25 @@ public sealed record ContentCatalog
     public ValueList<WeaponDefinition> Weapons { get; }
 
     public ValueList<ArmorDefinition> Armor { get; }
+
+    /// <summary>Identifies this content by value; see <see cref="ContentFingerprint"/>.</summary>
+    public ContentFingerprint Fingerprint { get; }
+
+    /// <summary>Whether there is no content at all.</summary>
+    public bool IsEmpty => Monsters.Count == 0 && Weapons.Count == 0 && Armor.Count == 0;
+
+    private static ValueList<T> Sorted<T>(IEnumerable<T> entries, Func<T, string> id, string kind)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var sorted = entries.OrderBy(id, StringComparer.Ordinal).ToList();
+        for (var i = 1; i < sorted.Count; i++)
+        {
+            if (string.Equals(id(sorted[i - 1]), id(sorted[i]), StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Two {kind} entries have the id '{id(sorted[i])}'.", nameof(entries));
+            }
+        }
+
+        return new ValueList<T>(sorted);
+    }
 }

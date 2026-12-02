@@ -364,6 +364,14 @@ public class ContentLoadingTests
             result.Describe());
     }
 
+    [Fact]
+    public void A_catalog_built_by_hand_refuses_two_entries_with_one_id()
+    {
+        var shield = new ArmorDefinition("shield", "Shield", 92, ArmorCategory.Shield, 2, 0, 0, false);
+
+        Assert.Throws<ArgumentException>(() => new ContentCatalog([], [], [shield, shield with { ArmorClass = 3 }]));
+    }
+
     private sealed class TestScript(string name) : BehaviorScript
     {
         public override string Name { get; } = name;
