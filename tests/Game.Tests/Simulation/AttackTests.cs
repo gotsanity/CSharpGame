@@ -59,6 +59,16 @@ public class AttackTests
     }
 
     [Fact]
+    public void A_total_equal_to_the_AC_hits()
+    {
+        // AC 12 against +5: a d20 of 7 totals exactly 12.
+        var attack = FirstAttack(Fighters.FirstSeed(s => FirstAttack(s, SideBySide).Roll.D20 == 7), SideBySide);
+
+        Assert.Equal(12, attack.Roll.Total);
+        Assert.Equal(AttackOutcome.Hit, attack.Outcome);
+    }
+
+    [Fact]
     public void A_miss_deals_no_damage()
     {
         var seed = Fighters.FirstSeed(s => FirstAttack(s, SideBySide).Outcome == AttackOutcome.Miss);
