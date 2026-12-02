@@ -6,7 +6,7 @@ namespace Game.Tui.Input;
 /// Turns key events into tick-stamped simulation commands.
 /// </summary>
 /// <remarks>
-/// W/A/S/D move in the four main directions and Q/E/Z/C diagonally; Space pauses. A move is held while
+/// The keys are <see cref="FallbackKeys"/>: W/A/S/D move in the four main directions, Q/E/Z/C diagonally, Space pauses. A move is held while
 /// presses (or repeats) keep arriving and stopped once they have been quiet for <see cref="FallbackHoldTicks"/>.
 /// <para>
 /// In fallback mode the terminal reports no key releases, so a held key is indistinguishable from repeated
@@ -48,12 +48,12 @@ public sealed class InputTranslator
             return [];
         }
 
-        if (input.Key == ' ')
+        if (input.Key == FallbackKeys.Pause)
         {
             return TranslatePause(input.Transition, tick);
         }
 
-        if (FallbackDirection(input.Key) is { } direction)
+        if (FallbackKeys.DirectionFor(input.Key) is { } direction)
         {
             _moveHeldUntil = tick + FallbackHoldTicks;
             return [new MoveCommand(tick, _player, direction)];
@@ -94,17 +94,4 @@ public sealed class InputTranslator
         _lastPausePress = tick;
         return isRepeat ? [] : [new TogglePauseCommand(tick)];
     }
-
-    private static Direction? FallbackDirection(char key) => char.ToUpperInvariant(key) switch
-    {
-        'W' => Direction.North,
-        'A' => Direction.West,
-        'S' => Direction.South,
-        'D' => Direction.East,
-        'Q' => Direction.NorthWest,
-        'E' => Direction.NorthEast,
-        'Z' => Direction.SouthWest,
-        'C' => Direction.SouthEast,
-        _ => null,
-    };
 }

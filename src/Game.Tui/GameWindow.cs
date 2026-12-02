@@ -109,6 +109,6 @@ internal sealed class GameWindow : Window
     {
         var seconds = snapshot.WorldTick / Run.TicksPerSecond;
         var state = snapshot.Paused ? "PAUSED" : "      ";
-        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {state} │ WASD move · QEZC diagonals · Space pause · Esc quit";
+        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {state} │ {FallbackKeys.HelpText} · Esc quit";
     }
 }
