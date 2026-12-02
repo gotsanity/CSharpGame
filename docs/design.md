@@ -33,7 +33,7 @@ The game is a single-player, real-time roguelike that tells its story in text. T
 | Bonus action | Has its own independent 6 s cooldown. |
 | Reaction | Refreshes every 6 s. It triggers automatically for opportunity attacks and reaction spells (Shield). Each automatic trigger can be switched off. |
 | Extra Attack | Attacks are spread across the cooldown. For example, 2 attacks means one every 3 s. |
-| Initiative | When combat starts, a creature's initiative roll sets **how much of its first action cooldown is already done**. A high roll can act almost at once; a low roll waits up to about 6 s. Ties in the same tick go to the higher initiative. |
+| Initiative | When combat starts, a creature's initiative roll sets **how much of its first action cooldown is already done**. A high roll can act almost at once; a low roll waits up to about 6 s. Ties in the same tick go to the higher initiative. Details in ADR-0001. |
 | Surprise | A surprised creature starts with a full cooldown still to wait out. |
 | Longer casting times and rituals | A **channel**: the caster stands still for the real casting time, which adds 60 s for a ritual. Taking damage forces a Constitution save. A failed save wastes the slot, unless the spell was cast as a ritual. |
 | Concentration | Rules as written: DC is 10 or half the damage, whichever is higher, and only one concentration spell at a time. The status bar shows the spell and its remaining duration. |

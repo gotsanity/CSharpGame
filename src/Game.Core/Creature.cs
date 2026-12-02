@@ -54,6 +54,31 @@ internal sealed class Creature
     /// <summary>Puts its action on cooldown: it is ready again a round (60 ticks) after <paramref name="worldTick"/>.</summary>
     public void UseAction(long worldTick) => ActionReadyAt = worldTick + Run.TicksPerRound;
 
+    /// <summary>The world tick from which its bonus action is ready again: its own 6-second cooldown (ADR-0001).</summary>
+    public long BonusActionReadyAt { get; private set; }
+
+    /// <summary>World ticks until its bonus action is ready; 0 when it is ready now.</summary>
+    public int BonusActionCooldownTicks(long worldTick) => (int)Math.Max(0, BonusActionReadyAt - worldTick);
+
+    /// <summary>Puts its bonus action on cooldown, leaving its action alone.</summary>
+    public void UseBonusAction(long worldTick) => BonusActionReadyAt = worldTick + Run.TicksPerRound;
+
+    /// <summary>Its initiative total while it is in combat; null out of combat.</summary>
+    public int? Initiative { get; private set; }
+
+    /// <summary>
+    /// Joins combat with initiative <paramref name="total"/>: its first action is ready <paramref name="cooldownTicks"/>
+    /// after <paramref name="worldTick"/>, unless an action it already took keeps it busy for longer.
+    /// </summary>
+    public void JoinCombat(int total, int cooldownTicks, long worldTick)
+    {
+        Initiative = total;
+        ActionReadyAt = Math.Max(ActionReadyAt, worldTick + cooldownTicks);
+    }
+
+    /// <summary>Leaves combat, forgetting its initiative. Its cooldowns run on as they were.</summary>
+    public void LeaveCombat() => Initiative = null;
+
     /// <summary>Takes damage, never dropping below 0 hit points. Returns whether this killed it.</summary>
     public bool TakeDamage(int damage)
     {
@@ -172,6 +197,8 @@ internal sealed class Creature
         IsDead = IsDead,
         IsHostile = IsHostile,
         ActionCooldownTicks = ActionCooldownTicks(worldTick),
+        BonusActionCooldownTicks = BonusActionCooldownTicks(worldTick),
+        Initiative = Initiative,
         Target = Target,
         MonsterId = Monster?.Id,
         Name = Monster?.Name,

@@ -5,7 +5,8 @@ internal sealed partial class World
 {
     /// <summary>
     /// The attacker attacks its target with its melee attack, if its action is ready and the target is in reach;
-    /// otherwise the attempt is rejected with an event and changes nothing.
+    /// otherwise the attempt is rejected with an event and changes nothing. In combat the attack resolves later in
+    /// the tick, in initiative order with every other action landing on it; an attack that starts combat lands at once.
     /// </summary>
     public void Attack(Creature attacker, long tick)
     {
@@ -18,6 +19,13 @@ internal sealed partial class World
         if (attacker.ActionCooldownTicks(WorldTick) is var left and > 0)
         {
             _events.Add(new ActionRejected(tick, attacker.Id, ActionRejection.OnCooldown, left));
+            return;
+        }
+
+        if (_queuedAttacks.Exists(q => q.Attacker == attacker))
+        {
+            // It has already acted this tick: once that resolves, its action is a whole round away.
+            _events.Add(new ActionRejected(tick, attacker.Id, ActionRejection.OnCooldown, Run.TicksPerRound));
             return;
         }
 
@@ -39,7 +47,31 @@ internal sealed partial class World
             return;
         }
 
-        ResolveAttack(attacker, target, attack, tick);
+        if (attacker == _viewer && target is { IsHostile: true, Aware: false })
+        {
+            var opening = !InCombat;
+            if (opening)
+            {
+                // The opening attack spends the action before initiative is rolled, so the roll reports the real wait.
+                attacker.UseAction(WorldTick);
+            }
+
+            var noticing = Noticing(attacker);
+            Engage(attacker, noticing, noticing.Contains(target) ? null : target, playerAttacks: true, tick);
+            if (opening)
+            {
+                ResolveAttack(attacker, target, attack, tick);
+                return;
+            }
+        }
+
+        if (!InCombat)
+        {
+            ResolveAttack(attacker, target, attack, tick);
+            return;
+        }
+
+        _queuedAttacks.Add((attacker, target.Id));
     }
 
     /// <summary>
@@ -101,8 +133,9 @@ internal sealed partial class World
 
     /// <summary>
     /// Minimal monster behavior until monster AI (#28): a monster that can see the player, or is right next to it,
-    /// notices it and hunts it
-    /// from then on. It closes in a step at a time and, once the player is within reach, attacks whenever its action is ready.
+    /// notices it, joining combat (or starting it), and hunts it from then on. It closes in a step at a time and,
+    /// once the player is within reach, attacks whenever its action is ready; the attacks resolve afterwards, in
+    /// initiative order (<see cref="ResolveQueuedAttacks"/>).
     /// </summary>
     private void AdvanceMonsters(long tick)
     {
@@ -111,28 +144,17 @@ internal sealed partial class World
             return;
         }
 
+        // The player is never hidden yet (Hide comes later), so a monster right next to it hears it even unseen.
+        if (Noticing(player) is { Count: > 0 } noticing)
+        {
+            Engage(player, noticing, ambushed: null, playerAttacks: false, tick);
+        }
+
         foreach (var monster in _creatures)
         {
-            if (Ended)
-            {
-                return;
-            }
-
-            if (!monster.IsHostile || monster.IsDead)
+            if (!monster.IsHostile || monster.IsDead || !monster.Aware)
             {
                 continue;
-            }
-
-            if (!monster.Aware)
-            {
-                // The player is never hidden yet (Hide comes later), so a monster right next to it hears it even unseen.
-                if (!CanSee(monster, player) && Vision.Distance(monster.Position, player.Position) > 1)
-                {
-                    continue;
-                }
-
-                monster.Aware = true;
-                _events.Add(new CreatureNoticed(tick, monster.Id, player.Id));
             }
 
             monster.Target = player.Id;
@@ -140,9 +162,10 @@ internal sealed partial class World
             if (Vision.Distance(monster.Position, player.Position) <= reach)
             {
                 monster.Heading = null;
-                if (monster.Stats.Attack is { } attack && monster.ActionCooldownTicks(WorldTick) == 0)
+                if (monster.Stats.Attack is not null && monster.ActionCooldownTicks(WorldTick) == 0
+                    && !_queuedAttacks.Exists(q => q.Attacker == monster))
                 {
-                    ResolveAttack(monster, player, attack, tick);
+                    _queuedAttacks.Add((monster, player.Id));
                 }
             }
             else
@@ -277,5 +300,6 @@ internal sealed partial class World
         }
 
         RefreshTarget();
+        EndCombatIfOver(tick);
     }
 }

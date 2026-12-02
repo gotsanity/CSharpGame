@@ -90,6 +90,9 @@ internal sealed partial class World
         UpdateVision();
     }
 
+    /// <summary>Whether <paramref name="id"/> is the player's creature.</summary>
+    public bool IsPlayer(CreatureId id) => _viewer?.Id == id;
+
     /// <summary>Whether <paramref name="id"/> has ever been given to a creature, whether or not it is still here.</summary>
     public bool HasIssued(CreatureId id) => id.Value >= 1 && id.Value <= _lastId;
 
@@ -125,6 +128,8 @@ internal sealed partial class World
 
     public void TogglePause(long tick)
     {
+        // Attacks already taken this tick stay queued: they resolve, in initiative order with the monsters' own, on
+        // the world tick they were taken, once the world moves on again.
         Paused = !Paused;
         _events.Add(Paused ? new WorldPaused(tick) : new WorldResumed(tick));
     }
@@ -157,6 +162,7 @@ internal sealed partial class World
 
         // Monsters belong to their floor: those of the floor above stay there. Ids are never reused.
         _creatures.RemoveAll(other => other != creature);
+        EndCombatIfOver(tick);
         _explored = new bool[Map.Width * Map.Height];
         Sight = Unseen(Map);
         creature.PlaceAt(next.Start);
@@ -173,6 +179,7 @@ internal sealed partial class World
         }
 
         AdvanceMonsters(tick);
+        ResolveQueuedAttacks(tick);
         if (Ended)
         {
             // The player died this tick: nothing else moves, burns or counts as elapsed.

@@ -35,6 +35,9 @@ public static class CombatProse
             CreatureNoticed noticed when noticed.Noticed == snapshot.PlayerId =>
                 new LogLine($"{Capitalized(Name(noticed.Creature, snapshot))} notices you!", null, LogTone.Status),
             ActionRejected rejected when rejected.Creature == snapshot.PlayerId => Rejected(rejected, snapshot),
+            CombatStarted => new LogLine("Combat begins!", null, LogTone.Status),
+            CombatEnded => new LogLine("Combat is over.", null, LogTone.Status),
+            InitiativeRolled rolled => Initiative(rolled, snapshot),
             _ when MessageText.For(gameEvent, snapshot) is { } text => new LogLine(text, null, LogTone.Neutral),
             _ => null,
         };
@@ -102,8 +105,25 @@ public static class CombatProse
             snapshot.Target is { } target ? $"{Capitalized(Name(target.Id, snapshot))} is out of reach." : "Your target is out of reach.",
             null,
             LogTone.Neutral),
+        ActionRejection.BonusActionOnCooldown => new LogLine(
+            "Your bonus action is not ready yet.",
+            string.Create(CultureInfo.InvariantCulture, $"({rejected.CooldownTicksLeft / (double)Run.TicksPerSecond:0.0} s)"),
+            LogTone.Neutral),
         _ => new LogLine("The world is paused.", null, LogTone.Neutral),
     };
+
+    /// <summary>"You roll initiative." or "The goblin warrior is surprised!", with the d20 and modifier dimmed after it.</summary>
+    private static LogLine Initiative(InitiativeRolled rolled, RunSnapshot snapshot)
+    {
+        var you = rolled.Creature == snapshot.PlayerId;
+        var who = Capitalized(Name(rolled.Creature, snapshot));
+        var text = rolled.Surprised
+            ? $"{who} {Verb(you, "are", "is")} surprised!"
+            : $"{who} {Verb(you, "roll", "rolls")} initiative.";
+        var sign = rolled.Modifier < 0 ? "-" : "+";
+        var detail = string.Create(CultureInfo.InvariantCulture, $"({rolled.D20} {sign} {Math.Abs(rolled.Modifier)} = {rolled.Total})");
+        return new LogLine(text, detail, LogTone.Status);
+    }
 
     private static string Verb(bool secondPerson, string you, string it) => secondPerson ? you : it;
 

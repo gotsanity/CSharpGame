@@ -84,6 +84,9 @@ public enum ActionRejection
 
     /// <summary>The world is paused: nothing acts until it resumes.</summary>
     Paused,
+
+    /// <summary>The bonus action was used less than a round ago; see <see cref="ActionRejected.CooldownTicksLeft"/>.</summary>
+    BonusActionOnCooldown,
 }
 
 /// <summary>An action was refused; nothing happened and its cooldown is unchanged.</summary>

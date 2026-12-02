@@ -63,7 +63,7 @@ public sealed record PlayerLoadout(
     /// <summary>The ability modifier for a score: (score - 10) / 2, rounded down.</summary>
     public static int Modifier(int score) => (score / 2) - 5;
 
-    internal CombatStats Stats() => new(ArmorClass, HitPoints, Attack());
+    internal CombatStats Stats() => new(ArmorClass, HitPoints, Attack()) { InitiativeBonus = Modifier(Abilities.Dexterity) };
 
     /// <summary>
     /// A weapon attack with proficiency: Strength, or the better of Strength and Dexterity for a Finesse weapon.
@@ -102,5 +102,9 @@ internal sealed record AttackProfile(string Name, int Bonus, Dice Damage, Damage
 /// <summary>What a creature fights with: its armor class, hit point maximum and melee attack (null for none).</summary>
 internal sealed record CombatStats(int ArmorClass, int HitPoints, AttackProfile? Attack)
 {
-    public static CombatStats Of(MonsterDefinition monster) => new(monster.ArmorClass, monster.HitPoints, AttackProfile.MeleeOf(monster));
+    /// <summary>What it adds to its initiative roll: its Dexterity modifier.</summary>
+    public int InitiativeBonus { get; init; }
+
+    public static CombatStats Of(MonsterDefinition monster) =>
+        new(monster.ArmorClass, monster.HitPoints, AttackProfile.MeleeOf(monster)) { InitiativeBonus = PlayerLoadout.Modifier(monster.Abilities.Dexterity) };
 }

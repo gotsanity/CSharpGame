@@ -224,8 +224,9 @@ internal sealed class GameWindow : Window
         var torch = torchSeconds > 0 ? $"Torch {torchSeconds / 60:00}:{torchSeconds % 60:00}" : "No light   ";
         var player = snapshot.Player;
         var action = player.ActionCooldownTicks == 0 ? "ready" : $"{WholeSeconds(player.ActionCooldownTicks)}s   ";
+        var bonus = player.BonusActionCooldownTicks == 0 ? "ready" : $"{WholeSeconds(player.BonusActionCooldownTicks)}s   ";
         var target = snapshot.Target?.Name ?? "none";
-        var combat = $"HP {player.HitPoints}/{player.MaxHitPoints} │ Action {CombatProse.CooldownBar(player.ActionCooldownTicks, CooldownBarWidth)} {action} │ Target {target} ({_bindings.KeyNames(KeyAction.CycleTarget)}, 1 attack)";
+        var combat = $"HP {player.HitPoints}/{player.MaxHitPoints} │ Action {CombatProse.CooldownBar(player.ActionCooldownTicks, CooldownBarWidth)} {action} │ Bonus {CombatProse.CooldownBar(player.BonusActionCooldownTicks, CooldownBarWidth)} {bonus} │ Target {target} ({_bindings.KeyNames(KeyAction.CycleTarget)}, 1 attack)";
         return $" {combat} │ Seed {snapshot.Seed} │ Floor {snapshot.FloorNumber}/{Floors.Count} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {Hint(snapshot.Tick)}";
     }
 
