@@ -23,6 +23,11 @@ if (seed is null)
     return 0;
 }
 
-using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content), KeyBindings.Default, KeyMapping.TerminalReportsKeyReleases(app.Driver));
+// The keys come from the player's keybindings file, if there is one; a bad file is reported, not fatal.
+var keys = KeyBindings.Load(KeyBindings.DefaultPath);
+var chorded = KeyMapping.TerminalReportsKeyReleases(app.Driver);
+StartupNotice.Show(app, chorded, keys);
+
+using var window = new GameWindow(app, Run.Create(seed.Value, setup: null, content), keys.Bindings, chorded);
 app.Run(window);
 return 0;
