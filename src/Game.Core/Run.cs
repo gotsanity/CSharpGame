@@ -14,22 +14,15 @@ public sealed class Run
 {
     public const int TicksPerSecond = 10;
     public const int TicksPerRound = 6 * TicksPerSecond;
-    private const int FeetPerTile = 5;
     private const int PlayerSpeedFeet = 30;
-
-    // Movement is paid for in foot-ticks so it stays in integers: a creature earns its speed (ft per round)
-    // every tick, and a step costs one tile's feet times the ticks in a round. 30 ft => 300 / 30 = 10 ticks a step.
-    private const int StepCost = FeetPerTile * TicksPerRound;
 
     private readonly ulong _seed;
     private readonly TileMap _map;
+    // Kept in id order, so every per-tick pass over creatures runs in a stable order (ADR-0003).
+    private readonly List<Creature> _creatures = [];
     private readonly SortedDictionary<long, List<Command>> _pending = [];
     private readonly List<GameEvent> _events = [];
     private readonly List<Command> _inputLog = [];
-    private Position _playerPosition;
-    private Direction? _playerHeading;
-    // A creature at rest has a full step banked, so a fresh move steps at once; it never banks more than one.
-    private int _playerMovementBudget = StepCost;
     private long _tick;
     private long _worldTick;
     private bool _paused;
@@ -39,10 +32,14 @@ public sealed class Run
         _seed = seed;
         var random = new GameRandom(seed);
         _map = TileMap.Room(width: random.NextInt(15, 41), height: random.NextInt(8, 21));
-        _playerPosition = new Position(random.NextInt(1, _map.Width - 1), random.NextInt(1, _map.Height - 1));
+        var start = new Position(random.NextInt(1, _map.Width - 1), random.NextInt(1, _map.Height - 1));
+        PlayerId = AddCreature(start, PlayerSpeedFeet).Id;
     }
 
     public static Run Create(ulong seed) => new(seed);
+
+    /// <summary>The player's creature.</summary>
+    public CreatureId PlayerId { get; }
 
     /// <summary>Every event emitted so far, oldest first.</summary>
     public IReadOnlyList<GameEvent> Events => _events;
@@ -77,7 +74,16 @@ public sealed class Run
     }
 
     public RunSnapshot Snapshot() =>
-        new(_seed, _tick, _worldTick, _paused, _map, new CreatureSnapshot(_playerPosition, PlayerSpeedFeet));
+        new(_seed, _tick, _worldTick, _paused, _map, PlayerId, new ValueList<CreatureSnapshot>(_creatures.Select(c => c.Snapshot())));
+
+    private Creature AddCreature(Position position, int speedFeet)
+    {
+        var creature = new Creature(new CreatureId(_creatures.Count + 1), position, speedFeet);
+        _creatures.Add(creature);
+        return creature;
+    }
+
+    private Creature CreatureWith(CreatureId id) => _creatures.Single(c => c.Id == id);
 
     private void Step()
     {
@@ -93,23 +99,9 @@ public sealed class Run
     /// <summary>Moves the world on by one tick. Nothing here runs while the world is paused.</summary>
     private void AdvanceWorld()
     {
-        _playerMovementBudget = Math.Min(StepCost, _playerMovementBudget + PlayerSpeedFeet);
-        if (_playerHeading is { } heading && _playerMovementBudget >= StepCost)
+        foreach (var creature in _creatures)
         {
-            var from = _playerPosition;
-            var to = from.Step(heading);
-            if (_map[to] == Tile.Floor)
-            {
-                _playerPosition = to;
-                _playerMovementBudget -= StepCost;
-                _events.Add(new PlayerMoved(_tick, from, to));
-            }
-            else
-            {
-                // Bumping stops the creature rather than retrying every tick; the step stays banked.
-                _playerHeading = null;
-                _events.Add(new PlayerBlocked(_tick, from, heading));
-            }
+            creature.AdvanceMovement(_map, _tick, _events);
         }
 
         _worldTick++;
@@ -128,10 +120,10 @@ public sealed class Run
             switch (command)
             {
                 case MoveCommand move:
-                    _playerHeading = move.Direction;
+                    CreatureWith(move.Creature).Heading = move.Direction;
                     break;
-                case StopCommand:
-                    _playerHeading = null;
+                case StopCommand stop:
+                    CreatureWith(stop.Creature).Heading = null;
                     break;
                 case TogglePauseCommand:
                     _paused = !_paused;

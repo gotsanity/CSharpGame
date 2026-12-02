@@ -5,6 +5,8 @@ namespace Game.Tests.Input;
 
 public class FallbackTranslationTests
 {
+    private static readonly CreatureId Player = new(1);
+
     [Theory]
     [InlineData('W', Direction.North)]
     [InlineData('A', Direction.West)]
@@ -16,20 +18,20 @@ public class FallbackTranslationTests
     [InlineData('C', Direction.SouthEast)]
     public void Movement_keys_map_to_the_eight_directions(char key, Direction expected)
     {
-        Assert.Equal([new MoveCommand(12, expected)], new InputTranslator().Translate(KeyInput.Down(key), tick: 12));
-        Assert.Equal([new MoveCommand(12, expected)], new InputTranslator().Translate(KeyInput.Down(char.ToLowerInvariant(key)), tick: 12));
+        Assert.Equal([new MoveCommand(12, Player, expected)], new InputTranslator(Player).Translate(KeyInput.Down(key), tick: 12));
+        Assert.Equal([new MoveCommand(12, Player, expected)], new InputTranslator(Player).Translate(KeyInput.Down(char.ToLowerInvariant(key)), tick: 12));
     }
 
     [Fact]
     public void Space_toggles_pause()
     {
-        Assert.Equal([new TogglePauseCommand(7)], new InputTranslator().Translate(KeyInput.Down(' '), tick: 7));
+        Assert.Equal([new TogglePauseCommand(7)], new InputTranslator(Player).Translate(KeyInput.Down(' '), tick: 7));
     }
 
     [Fact]
     public void Unbound_keys_and_key_releases_produce_no_commands()
     {
-        var translator = new InputTranslator();
+        var translator = new InputTranslator(Player);
 
         Assert.Empty(translator.Translate(KeyInput.Down('X'), tick: 0));
         Assert.Empty(translator.Translate(KeyInput.Up('W'), tick: 0));
@@ -39,18 +41,18 @@ public class FallbackTranslationTests
     [Fact]
     public void A_tapped_move_key_stops_once_it_stops_repeating()
     {
-        var translator = new InputTranslator();
+        var translator = new InputTranslator(Player);
         translator.Translate(KeyInput.Down('D'), tick: 100);
 
         Assert.Empty(translator.Update(tick: 100 + InputTranslator.FallbackHoldTicks - 1));
-        Assert.Equal([new StopCommand(106)], translator.Update(tick: 100 + InputTranslator.FallbackHoldTicks));
+        Assert.Equal([new StopCommand(106, Player)], translator.Update(tick: 100 + InputTranslator.FallbackHoldTicks));
         Assert.Empty(translator.Update(tick: 200));
     }
 
     [Fact]
     public void Key_repeats_keep_a_move_held()
     {
-        var translator = new InputTranslator();
+        var translator = new InputTranslator(Player);
         var commands = new List<Command>();
 
         // The OS repeats a held key: a first press, a pause, then a steady stream of repeats.
@@ -61,13 +63,13 @@ public class FallbackTranslationTests
         }
 
         Assert.DoesNotContain(commands, c => c is StopCommand);
-        Assert.Equal([new StopCommand(21)], translator.Update(tick: 21));
+        Assert.Equal([new StopCommand(21, Player)], translator.Update(tick: 21));
     }
 
     [Fact]
     public void A_held_Space_toggles_pause_only_once()
     {
-        var translator = new InputTranslator();
+        var translator = new InputTranslator(Player);
         var commands = new List<Command>();
 
         foreach (var tick in new long[] { 0, 5, 6, 7, 8, 9, 10 })

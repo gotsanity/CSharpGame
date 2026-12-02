@@ -16,7 +16,7 @@ internal sealed class GameWindow : Window
 
     private readonly IApplication _app;
     private readonly Run _run;
-    private readonly InputTranslator _input = new();
+    private readonly InputTranslator _input;
     private readonly RealTimeClock _clock = new();
     private readonly MapView _map;
     private readonly Label _status;
@@ -26,6 +26,7 @@ internal sealed class GameWindow : Window
     {
         _app = app;
         _run = run;
+        _input = new InputTranslator(run.PlayerId);
         Title = "CSharpGame";
 
         var snapshot = run.Snapshot();

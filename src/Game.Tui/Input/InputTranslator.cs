@@ -22,7 +22,14 @@ public sealed class InputTranslator
     /// <summary>Space presses closer together than this are key repeat from holding Space, not new presses.</summary>
     public const int PauseRepeatTicks = 6;
 
+    private readonly CreatureId _player;
     private long? _moveHeldUntil;
+
+    /// <param name="player">The creature that movement keys move.</param>
+    public InputTranslator(CreatureId player)
+    {
+        _player = player;
+    }
     private long? _lastPausePress;
 
     public IReadOnlyList<Command> Translate(KeyInput input, long tick)
@@ -42,7 +49,7 @@ public sealed class InputTranslator
         if (FallbackDirection(input.Key) is { } direction)
         {
             _moveHeldUntil = tick + FallbackHoldTicks;
-            return [new MoveCommand(tick, direction)];
+            return [new MoveCommand(tick, _player, direction)];
         }
 
         return [];
@@ -57,7 +64,7 @@ public sealed class InputTranslator
         }
 
         _moveHeldUntil = null;
-        return [new StopCommand(tick)];
+        return [new StopCommand(tick, _player)];
     }
 
     private static Direction? FallbackDirection(char key) => char.ToUpperInvariant(key) switch
