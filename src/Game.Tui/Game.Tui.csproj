@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The credits screen shows NOTICE.md itself, so the in-game attribution can never drift from it (ADR-0002). -->
+    <EmbeddedResource Include="..\..\NOTICE.md" LogicalName="NOTICE.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Game.Core\Game.Core.csproj" />
   </ItemGroup>
 
