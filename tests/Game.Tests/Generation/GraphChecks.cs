@@ -158,14 +158,15 @@ internal static class GraphChecks
 
     /// <summary>
     /// The pairs of rooms the floor's generator counts as adjacent, which corridors may join: for BSP, rooms whose
-    /// areas touch; for MST, rooms whose centres are neighbours in the Delaunay triangulation.
+    /// areas touch, and for caves chambers whose zones touch; for MST, rooms whose centres are neighbours in the
+    /// Delaunay triangulation.
     /// </summary>
     public static HashSet<(int A, int B)> AdjacentPairs(FloorMap floor)
     {
         var rooms = floor.Rooms.Rooms;
         return floor.Generator switch
         {
-            GeneratorType.Bsp => (
+            GeneratorType.Bsp or GeneratorType.Cave => (
                 from a in rooms
                 from b in rooms
                 where a.Id < b.Id && Touch(a.Area, b.Area)
