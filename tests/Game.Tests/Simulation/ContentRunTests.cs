@@ -26,6 +26,28 @@ public class ContentRunTests
     }
 
     [Fact]
+    public void A_monster_never_starts_in_a_doorway_or_inside_a_vault()
+    {
+        var problems = new List<string>();
+        for (ulong seed = 0; seed < 1500; seed++)
+        {
+            var snapshot = Run.Create(seed, setup: null, Content).Snapshot();
+            var monster = snapshot.Creatures.Single(c => c.Id != snapshot.PlayerId).Position;
+            if (snapshot.Doors.Any(door => door.At == monster))
+            {
+                problems.Add($"seed {seed}: on the door at {monster}");
+            }
+
+            if (snapshot.SpecialRooms.Any(room => room.Role == RoomRole.Vault && room.Bounds.Contains(monster)))
+            {
+                problems.Add($"seed {seed}: inside a vault at {monster}");
+            }
+        }
+
+        Assert.True(problems.Count == 0, $"{problems.Count} bad starts: {string.Join("; ", problems.Take(5))}");
+    }
+
+    [Fact]
     public void The_player_is_not_a_monster()
     {
         var player = Run.Create(1, setup: null, Content).Snapshot().Player;
@@ -37,10 +59,11 @@ public class ContentRunTests
     [Fact]
     public void The_monster_closes_in_on_the_player_it_can_see()
     {
-        // Seed 162 puts the monster in the player's sight at the start (floors are generated, so on most seeds it
-        // starts in another room).
-        var run = Run.Create(162, setup: null, Content);
-        Assert.NotEmpty(run.Snapshot().VisibleCreatures);
+        // The first seed that puts the monster in the player's sight at the start (floors are generated, so on most
+        // seeds it starts in another room).
+        var seed = Enumerable.Range(0, 2000).Select(s => (ulong)s)
+            .First(s => Run.Create(s, setup: null, Content).Snapshot().VisibleCreatures.Any());
+        var run = Run.Create(seed, setup: null, Content);
         static int Gap(RunSnapshot s) =>
             Math.Max(Math.Abs(s.Player.Position.X - Monster(s).Position.X), Math.Abs(s.Player.Position.Y - Monster(s).Position.Y));
         static CreatureSnapshot Monster(RunSnapshot s) => s.Creatures.Single(c => c.MonsterId is not null);

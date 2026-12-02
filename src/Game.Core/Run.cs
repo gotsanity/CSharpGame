@@ -206,6 +206,10 @@ public sealed class Run
             FloorNumber = _world.FloorNumber,
             Stairs = _world.Stairs,
             Ended = _world.Ended,
+            Doors = _world.SnapshotDoors(),
+            Keys = _world.SnapshotKeys(),
+            KeysHeld = _world.SnapshotKeysHeld(),
+            SpecialRooms = _world.SnapshotSpecialRooms(),
         };
 
     /// <summary>A run without content (or with empty content) records no fingerprint.</summary>
@@ -261,7 +265,7 @@ public sealed class Run
             for (var x = 0; x < map.Width; x++)
             {
                 var tile = new Position(x, y);
-                if (map[tile] != Tile.Floor || _world.IsOccupied(tile))
+                if (map[tile] != Tile.Floor || _world.IsOccupied(tile) || !_world.CanStartIn(tile))
                 {
                     continue;
                 }

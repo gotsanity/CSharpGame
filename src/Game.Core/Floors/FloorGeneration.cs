@@ -13,7 +13,11 @@ public static class FloorGeneration
 
     private const int MaxAttempts = 100;
 
-    public static FloorMap Generate(ulong seed, int floorNumber, GeneratorType generator)
+    /// <summary>
+    /// Generates a floor, with a safe area if <paramref name="safeArea"/> (a floor with no room that can hold one is
+    /// generated again). Whether a floor has one is the run's schedule (<see cref="Floors.HasSafeArea"/>).
+    /// </summary>
+    public static FloorMap Generate(ulong seed, int floorNumber, GeneratorType generator, bool safeArea = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(floorNumber, 1);
         IRoomGenerator rooms = generator switch
@@ -42,7 +46,18 @@ public static class FloorGeneration
             }
 
             var graph = new RoomGraph(new ValueList<Room>(layout.Rooms), new ValueList<RoomEdge>(layout.Edges));
-            return new FloorMap(floorNumber, generator, tiles, graph, startRoom, stairsRoom, start, stairs);
+            var request = new SpecialRooms.Layout(graph, floorNumber, startRoom, stairsRoom, start, stairs, safeArea);
+            if (SpecialRooms.Assign(request, random) is not { } plan)
+            {
+                continue;
+            }
+
+            return new FloorMap(floorNumber, generator, tiles, graph, startRoom, stairsRoom, start, stairs)
+            {
+                Roles = plan.Roles,
+                Doors = plan.Doors,
+                Keys = plan.Keys,
+            };
         }
 
         throw new InvalidOperationException($"No valid floor in {MaxAttempts} attempts from seed {seed}.");

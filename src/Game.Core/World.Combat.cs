@@ -164,7 +164,7 @@ internal sealed partial class World
         foreach (var direction in Enum.GetValues<Direction>())
         {
             var next = from.Step(direction);
-            if (Map[next] != Tile.Floor || IsOccupied(next))
+            if (_blocking[next] != Tile.Floor || IsOccupied(next))
             {
                 continue;
             }
@@ -183,7 +183,7 @@ internal sealed partial class World
     private static int SquaredDistance(Position a, Position b) => ((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y));
 
     private bool CanSee(Creature viewer, Creature seen) =>
-        Vision.SightOf(Map, viewer.Position, viewer.DarkvisionFeet, Lights()).CanSee(seen.Position);
+        Vision.SightOf(_blocking, viewer.Position, viewer.DarkvisionFeet, Lights()).CanSee(seen.Position);
 
     /// <summary>
     /// SRD 5.2.1 attack roll: d20 + bonus against AC. A natural 20 always hits and is a Critical Hit (damage dice

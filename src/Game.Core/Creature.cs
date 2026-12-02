@@ -83,7 +83,20 @@ internal sealed class Creature
         TorchTicksLeft > 0 ? new LightSource(Position, Torch.BrightFeet / Vision.FeetPerTile, Torch.DimFeet / Vision.FeetPerTile) : null;
 
     /// <summary>The direction of the held move, or null when standing still.</summary>
-    public Direction? Heading { get; set; }
+    public Direction? Heading
+    {
+        get => _heading;
+        set
+        {
+            _heading = value;
+            Facing = value ?? Facing;
+        }
+    }
+
+    /// <summary>The direction it last set out to move in, even if it has stopped since; null until it first moves.</summary>
+    public Direction? Facing { get; private set; }
+
+    private Direction? _heading;
 
     /// <summary>
     /// Progress toward the next step, in foot-ticks (see <see cref="CreatureSnapshot.StepCost"/>). A creature at

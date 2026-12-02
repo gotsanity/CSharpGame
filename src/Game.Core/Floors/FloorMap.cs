@@ -27,7 +27,17 @@ public sealed record FloorMap(
     int StartRoom,
     int StairsRoom,
     Position Start,
-    Position Stairs);
+    Position Stairs)
+{
+    /// <summary>Each room's special role, by room id (<see cref="SpecialRooms"/>). Empty for a floor built without roles.</summary>
+    public ValueList<RoomRole> Roles { get; init; } = new([]);
+
+    /// <summary>The doors in the floor's doorways, as they stand when the floor is generated.</summary>
+    public ValueList<Door> Doors { get; init; } = new([]);
+
+    /// <summary>The keys lying on the floor, one for each locked door.</summary>
+    public ValueList<KeyPlacement> Keys { get; init; } = new([]);
+}
 
 /// <summary>The rooms of a floor and the corridors between them. Room ids are indexes into <see cref="Rooms"/>.</summary>
 public sealed record RoomGraph(ValueList<Room> Rooms, ValueList<RoomEdge> Edges);
