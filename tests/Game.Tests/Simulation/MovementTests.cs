@@ -35,6 +35,32 @@ public class MovementTests
     }
 
     [Fact]
+    public void A_move_from_rest_steps_on_its_very_first_tick()
+    {
+        var run = Run.Create(Seeds.WithRoomToWalk(Direction.North, tiles: 1));
+        var start = run.Snapshot().Player.Position;
+        run.Submit(new MoveCommand(Tick: 30, run.PlayerId, Direction.North));
+
+        run.Advance(31);
+
+        Assert.Equal([new CreatureMoved(30, run.PlayerId, start, start.Step(Direction.North))], run.Events.OfType<CreatureMoved>());
+    }
+
+    [Fact]
+    public void Stopping_and_moving_again_does_not_skip_the_wait_for_the_next_step()
+    {
+        var run = Run.Create(Seeds.WithRoomToWalk(Direction.North, tiles: 3));
+        run.Submit(new MoveCommand(Tick: 0, run.PlayerId, Direction.North));
+        run.Submit(new StopCommand(Tick: 1, run.PlayerId));
+        run.Submit(new MoveCommand(Tick: 2, run.PlayerId, Direction.North));
+
+        run.Advance(30);
+
+        // Re-pressing cannot beat the creature's speed: the second step still waits for tick 10.
+        Assert.Equal([0L, 10L, 20L], run.Events.OfType<CreatureMoved>().Select(e => e.Tick));
+    }
+
+    [Fact]
     public void The_snapshot_shows_the_heading_and_progress_toward_the_next_step()
     {
         var run = Run.Create(Seeds.WithRoomToWalk(Direction.East, tiles: 2));
