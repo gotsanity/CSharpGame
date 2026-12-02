@@ -29,15 +29,16 @@ public class FloorGenerationTests
 
     [Theory]
     [MemberData(nameof(Generators))]
-    public void The_room_graph_joins_only_rooms_whose_areas_touch_and_reaches_every_room(GeneratorType generator)
+    public void The_room_graph_joins_only_adjacent_rooms_and_reaches_every_room(GeneratorType generator)
     {
         foreach (var floor in ManyFloors(generator))
         {
             var rooms = floor.Rooms.Rooms;
+            var adjacent = AdjacentPairs(floor);
             Assert.All(floor.Rooms.Edges, edge =>
             {
                 Assert.True(edge.A < edge.B, $"edge {edge} is not stored lowest id first");
-                Assert.True(Touch(rooms[edge.A].Area, rooms[edge.B].Area), $"rooms {edge.A} and {edge.B} are not adjacent");
+                Assert.True(adjacent.Contains((edge.A, edge.B)), $"rooms {edge.A} and {edge.B} are not adjacent");
             });
             Assert.Equal(floor.Rooms.Edges.Count, floor.Rooms.Edges.Distinct().Count());
             Assert.Equal(rooms.Count, Distances(floor.Rooms, 0).Count);
@@ -45,15 +46,16 @@ public class FloorGenerationTests
         }
     }
 
-    [Fact]
-    public void The_room_graph_is_exactly_what_the_corridors_physically_connect()
+    [Theory]
+    [MemberData(nameof(Generators))]
+    public void The_room_graph_is_exactly_what_the_corridors_physically_connect(GeneratorType generator)
     {
         var mismatches = new List<string>();
         for (ulong runSeed = 0; runSeed < 300; runSeed++)
         {
             for (var number = 1; number <= Floors.Count; number++)
             {
-                var floor = Floors.Generate(runSeed, number);
+                var floor = Floors.Generate(runSeed, number, generator);
                 var problem = PhysicalMismatch(floor);
                 if (problem is not null)
                 {
@@ -65,10 +67,11 @@ public class FloorGenerationTests
         Assert.True(mismatches.Count == 0, $"{mismatches.Count} of 3000 floors: {string.Join("; ", mismatches.Take(5))}");
     }
 
-    [Fact]
-    public void Each_corridor_records_its_doorway_in_the_wall_of_each_room_it_joins()
+    [Theory]
+    [MemberData(nameof(Generators))]
+    public void Each_corridor_records_its_doorway_in_the_wall_of_each_room_it_joins(GeneratorType generator)
     {
-        foreach (var floor in ManyFloors(GeneratorType.Bsp))
+        foreach (var floor in ManyFloors(generator))
         {
             var rooms = floor.Rooms.Rooms;
             Assert.All(floor.Rooms.Edges, edge =>
@@ -117,11 +120,7 @@ public class FloorGenerationTests
         foreach (var floor in ManyFloors(generator))
         {
             var rooms = floor.Rooms.Rooms;
-            var adjacentPairs = (
-                from a in rooms
-                from b in rooms
-                where a.Id < b.Id && Touch(a.Area, b.Area)
-                select (a.Id, b.Id)).Count();
+            var adjacentPairs = AdjacentPairs(floor).Count;
             var treeEdges = rooms.Count - 1;
             var loops = floor.Rooms.Edges.Count - treeEdges;
             var available = adjacentPairs - treeEdges;
@@ -178,6 +177,31 @@ public class FloorGenerationTests
             .Count();
 
         Assert.Equal(20, layouts);
+    }
+
+    [Theory]
+    [MemberData(nameof(Generators))]
+    public void Every_generator_gives_a_floor_of_the_same_shape_with_rooms_that_do_not_overlap(GeneratorType generator)
+    {
+        var bsp = FloorGeneration.Generate(1, 1, GeneratorType.Bsp);
+        foreach (var floor in ManyFloors(generator))
+        {
+            Assert.Equal(generator, floor.Generator);
+            Assert.Equal((bsp.Tiles.Width, bsp.Tiles.Height), (floor.Tiles.Width, floor.Tiles.Height));
+            var withWalls = floor.Rooms.Rooms
+                .Select(room => new TileRect(room.Bounds.X - 1, room.Bounds.Y - 1, room.Bounds.Width + 2, room.Bounds.Height + 2))
+                .ToList();
+            Assert.All(withWalls, rect => Assert.True(rect.X > 0 && rect.Y > 0 && rect.Right < floor.Tiles.Width && rect.Bottom < floor.Tiles.Height));
+            for (var a = 0; a < withWalls.Count; a++)
+            {
+                for (var b = a + 1; b < withWalls.Count; b++)
+                {
+                    var (ra, rb) = (withWalls[a], withWalls[b]);
+                    var apart = ra.Right <= rb.X || rb.Right <= ra.X || ra.Bottom <= rb.Y || rb.Bottom <= ra.Y;
+                    Assert.True(apart, $"rooms {a} and {b} overlap, walls included");
+                }
+            }
+        }
     }
 
     [Fact]
