@@ -4,3 +4,6 @@ namespace Game.Core;
 public abstract record GameEvent(long Tick);
 
 public sealed record PlayerMoved(long Tick, Position From, Position To) : GameEvent(Tick);
+
+/// <summary>The player tried to step into a tile it cannot enter. The held move ends.</summary>
+public sealed record PlayerBlocked(long Tick, Position At, Direction Direction) : GameEvent(Tick);

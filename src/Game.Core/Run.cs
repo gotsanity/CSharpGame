@@ -77,9 +77,19 @@ public sealed class Run
         if (_playerHeading is { } heading && _playerMovementBudget >= StepCost)
         {
             var from = _playerPosition;
-            _playerPosition = from.Step(heading);
-            _playerMovementBudget -= StepCost;
-            _events.Add(new PlayerMoved(_tick, from, _playerPosition));
+            var to = from.Step(heading);
+            if (_map[to] == Tile.Floor)
+            {
+                _playerPosition = to;
+                _playerMovementBudget -= StepCost;
+                _events.Add(new PlayerMoved(_tick, from, to));
+            }
+            else
+            {
+                // Bumping stops the creature rather than retrying every tick; the step stays banked.
+                _playerHeading = null;
+                _events.Add(new PlayerBlocked(_tick, from, heading));
+            }
         }
 
         _worldTick++;
