@@ -1,3 +1,5 @@
+using static Game.Core.FloorGeometry;
+
 namespace Game.Core;
 
 /// <summary>
@@ -34,8 +36,6 @@ internal sealed class MstGenerator : IRoomGenerator
     private const int MinRooms = 7;
     private const int MaxRooms = 14;
     private const int PlacementTries = 400;
-
-    private static readonly Direction[] Steps = [Direction.East, Direction.North, Direction.South, Direction.West];
 
     public RoomLayout? Build(GameRandom random)
     {
@@ -136,7 +136,7 @@ internal sealed class MstGenerator : IRoomGenerator
                 return new RoomEdge(a.Id, b.Id, tiles[^1], doorB);
             }
 
-            foreach (var direction in Steps)
+            foreach (var direction in OrthogonalSteps)
             {
                 var next = position.Step(direction);
                 if (!cameFrom.ContainsKey(next) && layout.CanCarveCorridor(next))
@@ -275,15 +275,6 @@ internal sealed class MstGenerator : IRoomGenerator
 
     private static bool Overlap(TileRect a, TileRect b) =>
         a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
-
-    private static void Shuffle<T>(List<T> items, GameRandom random)
-    {
-        for (var i = items.Count - 1; i > 0; i--)
-        {
-            var j = random.NextInt(0, i + 1);
-            (items[i], items[j]) = (items[j], items[i]);
-        }
-    }
 
     private readonly record struct Point(long X, long Y);
 }

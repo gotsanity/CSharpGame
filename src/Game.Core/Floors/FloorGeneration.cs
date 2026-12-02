@@ -1,3 +1,5 @@
+using static Game.Core.FloorGeometry;
+
 namespace Game.Core;
 
 /// <summary>The floor generation seam: a seed, a floor number and a generator type in, a floor map out.</summary>
@@ -237,13 +239,4 @@ public static class FloorGeneration
 
     private static Position AnyTileIn(TileRect rect, GameRandom random) =>
         new(random.NextInt(rect.X, rect.Right), random.NextInt(rect.Y, rect.Bottom));
-
-    private static void Shuffle<T>(List<T> items, GameRandom random)
-    {
-        for (var i = items.Count - 1; i > 0; i--)
-        {
-            var j = random.NextInt(0, i + 1);
-            (items[i], items[j]) = (items[j], items[i]);
-        }
-    }
 }

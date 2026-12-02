@@ -1,3 +1,5 @@
+using static Game.Core.FloorGeometry;
+
 namespace Game.Core;
 
 /// <summary>
@@ -47,8 +49,6 @@ internal sealed class CaveGenerator : IRoomGenerator
 
     /// <summary>One in this many chamber tiles outside the chamber's bounds is rubble.</summary>
     private const int RubbleOneIn = 8;
-
-    private static readonly Direction[] Steps = [Direction.East, Direction.North, Direction.South, Direction.West];
 
     // Per tile, for the layout being built: the chamber it is floor of, and the chamber whose surrounding rock it
     // is part of; NoChamber if none.
@@ -156,7 +156,7 @@ internal sealed class CaveGenerator : IRoomGenerator
         bool IsDoorway(Position position, int chamber) =>
             _rockOf[Index(position)] == chamber
             && layout.IsClearOfCorridors(position)
-            && Steps.Any(direction => _chamberOf[Index(position.Step(direction))] == chamber);
+            && OrthogonalSteps.Any(direction => _chamberOf[Index(position.Step(direction))] == chamber);
 
         // Breadth-first from every usable doorway of chamber A, in a random order so tunnels vary.
         var doorways = new List<Position>();
@@ -183,7 +183,7 @@ internal sealed class CaveGenerator : IRoomGenerator
 
         while (frontier.TryDequeue(out var position))
         {
-            foreach (var direction in Steps)
+            foreach (var direction in OrthogonalSteps)
             {
                 var next = position.Step(direction);
                 if (cameFrom.ContainsKey(next) || !Within(next))
@@ -345,7 +345,7 @@ internal sealed class CaveGenerator : IRoomGenerator
                 while (frontier.TryDequeue(out var position))
                 {
                     region.Add(position);
-                    foreach (var direction in Steps)
+                    foreach (var direction in OrthogonalSteps)
                     {
                         var next = position.Step(direction);
                         if (area.Contains(next) && open[Index(next)] && !seen[Index(next)])
@@ -496,21 +496,5 @@ internal sealed class CaveGenerator : IRoomGenerator
         return strewn > 0;
     }
 
-    private static bool Overlaps(int start1, int end1, int start2, int end2) => Math.Min(end1, end2) > Math.Max(start1, start2);
-
-    /// <summary>Whether two zones share a stretch of border at least one tile long.</summary>
-    private static bool Touch(TileRect a, TileRect b) =>
-        ((a.Right == b.X || b.Right == a.X) && Overlaps(a.Y, a.Bottom, b.Y, b.Bottom))
-        || ((a.Bottom == b.Y || b.Bottom == a.Y) && Overlaps(a.X, a.Right, b.X, b.Right));
-
     private static int Index(Position position) => position.Y * MapWidth + position.X;
-
-    private static void Shuffle<T>(List<T> items, GameRandom random)
-    {
-        for (var i = items.Count - 1; i > 0; i--)
-        {
-            var j = random.NextInt(0, i + 1);
-            (items[i], items[j]) = (items[j], items[i]);
-        }
-    }
 }
