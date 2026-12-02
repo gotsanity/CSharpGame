@@ -1,5 +1,6 @@
 using Game.Core;
 using Game.Tui.Input;
+using Game.Tui.Prose;
 using Game.Tui.Timing;
 using Terminal.Gui.App;
 using Terminal.Gui.Input;
@@ -14,6 +15,7 @@ namespace Game.Tui;
 internal sealed class GameWindow : Window
 {
     private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(25);
+    private const int ProseHeight = 4;
 
     private readonly IApplication _app;
     private readonly Run _run;
@@ -21,6 +23,7 @@ internal sealed class GameWindow : Window
     private readonly RealTimeClock _clock = new();
     private readonly TickPacer _pacer = new();
     private readonly MapView _map;
+    private readonly Label _prose;
     private readonly Label _status;
     private readonly object? _frameTimer;
 
@@ -32,9 +35,11 @@ internal sealed class GameWindow : Window
         Title = "CSharpGame";
 
         var snapshot = run.Snapshot();
-        _map = new MapView(snapshot) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(1) };
+        _prose = new Label { X = 0, Y = 0, Width = Dim.Fill(), Height = ProseHeight, Text = SightProse.Describe(snapshot) };
+        _prose.TextFormatter.WordWrap = true;
+        _map = new MapView(snapshot) { X = 0, Y = Pos.Bottom(_prose), Width = Dim.Fill(), Height = Dim.Fill(1) };
         _status = new Label { X = 0, Y = Pos.AnchorEnd(1), Width = Dim.Fill(), Text = StatusText(snapshot) };
-        Add(_map, _status);
+        Add(_prose, _map, _status);
 
         app.Keyboard.KeyDown += OnKey;
         app.Keyboard.KeyUp += OnKey;
@@ -100,6 +105,11 @@ internal sealed class GameWindow : Window
         {
             _map.Show(after);
             _status.Text = StatusText(after);
+            var prose = SightProse.Describe(after);
+            if (prose != _prose.Text)
+            {
+                _prose.Text = prose;
+            }
         }
 
         return true;
@@ -109,6 +119,8 @@ internal sealed class GameWindow : Window
     {
         var seconds = snapshot.WorldTick / Run.TicksPerSecond;
         var state = snapshot.Paused ? "PAUSED" : "      ";
-        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {state} │ {FallbackKeys.HelpText} · Esc quit";
+        var torchSeconds = (snapshot.Player.TorchTicksLeft + Run.TicksPerSecond - 1) / Run.TicksPerSecond;
+        var torch = torchSeconds > 0 ? $"Torch {torchSeconds / 60:00}:{torchSeconds % 60:00}" : "No light   ";
+        return $" Seed {snapshot.Seed} │ {seconds / 60:00}:{seconds % 60:00} │ {torch} │ {state} │ {FallbackKeys.HelpText} · Esc quit";
     }
 }

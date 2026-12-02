@@ -1,9 +1,15 @@
 using Game.Core;
+using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
+using Attribute = Terminal.Gui.Drawing.Attribute;
 
 namespace Game.Tui;
 
-/// <summary>Draws the floor as ASCII, centred in the view: <c>#</c> wall, <c>.</c> floor, <c>@</c> the player.</summary>
+/// <summary>
+/// Draws the explored map as ASCII, centred in the view: <c>#</c> wall, <c>.</c> floor, <c>@</c> the player and
+/// <c>c</c> each other creature in sight. Tiles in bright light are drawn bright, dim ones grey, and explored
+/// tiles out of sight dark grey; unexplored tiles stay blank.
+/// </summary>
 internal sealed class MapView : View
 {
     private RunSnapshot _snapshot;
@@ -24,13 +30,35 @@ internal sealed class MapView : View
         var map = _snapshot.Map;
         var left = Math.Max(0, (Viewport.Width - map.Width) / 2);
         var top = Math.Max(0, (Viewport.Height - map.Height) / 2);
+        var background = GetAttributeForRole(VisualRole.Normal).Background;
+        var creatures = _snapshot.VisibleCreatures.ToDictionary(c => c.Position, c => c.Id);
 
         for (var y = 0; y < map.Height; y++)
         {
             for (var x = 0; x < map.Width; x++)
             {
                 var position = new Position(x, y);
-                var glyph = position == _snapshot.Player.Position ? '@' : map[position] == Tile.Wall ? '#' : '.';
+                if (!_snapshot.Explored[position] && position != _snapshot.Player.Position)
+                {
+                    continue;
+                }
+
+                var glyph = position == _snapshot.Player.Position ? '@'
+                    : creatures.ContainsKey(position) ? 'c'
+                    : map[position] == Tile.Wall ? '#'
+                    : '.';
+                var color = glyph switch
+                {
+                    '@' => ColorName16.BrightYellow,
+                    'c' => ColorName16.BrightRed,
+                    _ => _snapshot.Sight[position] switch
+                    {
+                        Light.Bright => ColorName16.White,
+                        Light.Dim => ColorName16.Gray,
+                        _ => ColorName16.DarkGray,
+                    },
+                };
+                SetAttribute(new Attribute(new Color(color), background));
                 AddRune(left + x, top + y, new System.Text.Rune(glyph));
             }
         }
