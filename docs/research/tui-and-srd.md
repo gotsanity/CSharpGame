@@ -236,7 +236,7 @@ None of those creatures has a stat block in either SRD. 5.2.1 mentions "yuan-ti"
 - "Dungeons & Dragons", "D&D", "Dungeon Master", "Player's Handbook", "Monster Manual", "Wizards of the Coast" as branding
 - D&D logos or the ampersand mark
 - Forgotten Realms or other setting names and named NPCs or deities
-- beholder, mind flayer/illithid, displacer beast, githyanki/githzerai, umber hulk, yuan-ti, carrion crawler, gauth, tanar'ri, baatezu
+- beholder, mind flayer/illithid, displacer beast, githyanki/githzerai, umber hulk, yuan-ti, carrion crawler, gauth, tanar'ri, baatezu, kuo-toa, slaad/slaadi (these last two are not named in the OGL list above, but neither SRD has them and they are treated as Product Identity here)
 - old item names such as "Deck of Many Things"
 
 Use "5E compatible" at most.

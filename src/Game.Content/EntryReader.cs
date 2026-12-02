@@ -32,19 +32,20 @@ internal sealed class EntryReader
         _errors = errors;
     }
 
-    public string Entry { get; set; }
+    /// <summary>How the entry is named in errors, e.g. "monster 'goblin-warrior'" or "monsters[2]".</summary>
+    public string Entry { get; }
 
     /// <summary>Whether any field read through this reader (or a nested one) was bad.</summary>
-    public bool Failed { get; private set; }
+    public bool Failed => ErrorCount > 0;
+
+    /// <summary>How many errors this reader (and its nested readers) has recorded so far.</summary>
+    public int ErrorCount { get; private set; }
 
     public void Error(string field, string message)
     {
         MarkFailed();
         _errors.Add(new ContentError(_source, Entry, $"'{_path}{field}' {message}"));
     }
-
-    public string? PeekString(string field) =>
-        _element.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     public string RequiredString(string field)
     {
@@ -170,7 +171,7 @@ internal sealed class EntryReader
 
     private void MarkFailed()
     {
-        Failed = true;
+        ErrorCount++;
         _parent?.MarkFailed();
     }
 

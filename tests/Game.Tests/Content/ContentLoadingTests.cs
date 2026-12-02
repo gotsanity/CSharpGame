@@ -169,7 +169,7 @@ public class ContentLoadingTests
     [InlineData("\"armorClass\": 15", "\"armorClass\": 0", "'armorClass' must be between 1 and 30, not 0")]
     [InlineData("\"str\": 8", "\"str\": 31", "'abilities.str' must be between 1 and 30, not 31")]
     [InlineData("\"srdPage\": 290", "\"srdPage\": 400", "'srdPage' must be between 1 and 364, not 400")]
-    [InlineData("\"walk\": 30", "\"walk\": -5", "'speed.walk' must be between 0 and 300, not -5")]
+    [InlineData("\"walk\": 30", "\"walk\": -5", "'speed.walk' must be between 5 and 300, not -5")]
     [InlineData("\"challengeRating\": \"1/4\"", "\"challengeRating\": \"1/3\"", "'challengeRating' must be 0, 1/8, 1/4, 1/2 or a whole number from 1 to 30, not \"1/3\"")]
     [InlineData("\"hitPoints\": 10", "\"hitPoints\": 11", "'hitPoints' must be the average of its hit dice 3d6 (10), not 11")]
     [InlineData("\"size\": \"small\"", "\"size\": \"smallish\"", "'size' must be one of tiny, small, medium, large, huge, gargantuan, not \"smallish\"")]
@@ -344,11 +344,29 @@ public class ContentLoadingTests
         Assert.Contains(result.Errors, e => e.Message == $"'{where}' uses \"{name}\", which is Product Identity excluded from the SRD (ADR-0002)");
     }
 
+    [Theory]
+    [InlineData("Beholders", "beholder")]
+    [InlineData("two mind-flayers", "mind flayer")]
+    [InlineData("Displacer Beasts", "displacer beast")]
+    [InlineData("tanar’ri", "tanar'ri")]
+    [InlineData("TANAR‘RI", "tanar'ri")]
+    [InlineData("Faerun", "Faerûn")]
+    [InlineData("Kuo-toa", "kuo-toa")]
+    [InlineData("red slaadi", "slaad")]
+    [InlineData("a slaad", "slaad")]
+    public void Product_Identity_is_caught_in_plurals_and_other_spellings(string text, string name)
+    {
+        var json = GoblinWarrior.Replace("\"type\": \"fey\"", $"\"type\": \"{text}\"");
+
+        var result = ContentLoader.Load("monsters.json", json, BehaviorRegistry.Empty);
+
+        Assert.Contains(result.Errors, e => e.Message == $"'type' uses \"{name}\", which is Product Identity excluded from the SRD (ADR-0002)");
+    }
+
     [Fact]
     public void Words_that_merely_contain_a_Product_Identity_name_are_allowed()
     {
-        // "Sigil" is Product Identity as a place name, but "sigils" in ordinary prose is not the name.
-        var json = GoblinWarrior.Replace("\"type\": \"fey\"", "\"type\": \"fey (sigils)\"");
+        var json = GoblinWarrior.Replace("\"type\": \"fey\"", "\"type\": \"fey (beholderish, gauthic)\"");
 
         Assert.True(ContentLoader.Load("monsters.json", json, BehaviorRegistry.Empty).Succeeded);
     }
@@ -362,6 +380,106 @@ public class ContentLoadingTests
             "Content failed to load (1 error):" + Environment.NewLine
             + "  monsters.json, monster 'goblin-warrior': 'armorClass' must be between 1 and 30, not 0" + Environment.NewLine,
             result.Describe());
+    }
+
+    private const string Longsword = """
+        { "weapons": [ {
+          "id": "longsword", "name": "Longsword", "srdPage": 91, "category": "martial", "kind": "melee",
+          "damage": "1d8", "damageType": "slashing", "properties": ["versatile", "thrown"], "versatileDamage": "1d10",
+          "range": { "normal": 20, "long": 60 }, "mastery": "sap"
+        } ] }
+        """;
+
+    private const string ChainMail = """
+        { "armor": [ {
+          "id": "chain-mail", "name": "Chain Mail", "srdPage": 92, "category": "heavy", "armorClass": 16,
+          "strengthRequirement": 13, "stealthDisadvantage": true
+        } ] }
+        """;
+
+    [Theory]
+    [InlineData("\"normal\": 20", "\"normal\": 0", "'range.normal' must be between 5 and 1000, not 0")]
+    [InlineData("\"long\": 60", "\"long\": 10", "'range.long' must not be shorter than the normal range (20)")]
+    [InlineData("\"srdPage\": 91", "\"srdPage\": 0", "'srdPage' must be between 1 and 364, not 0")]
+    [InlineData("\"damage\": \"1d8\"", "\"damage\": \"0d8\"", "'damage' must be a dice expression such as \"1d8\" or \"3d6 - 3\", not \"0d8\"")]
+    [InlineData("\"mastery\": \"sap\"", "\"mastery\": \"bonk\"", "'mastery' must be one of cleave, graze, nick, push, sap, slow, topple, vex, not \"bonk\"")]
+    [InlineData("\"thrown\"]", "\"none\"]", "'properties[1]' must be one of ammunition, finesse, heavy, light, loading, reach, thrown, two-handed, versatile, not \"none\"")]
+    public void An_out_of_range_weapon_value_is_an_error(string field, string bad, string message)
+    {
+        Assert.True(ContentLoader.Load("weapons.json", Longsword, BehaviorRegistry.Empty).Succeeded);
+
+        var result = ContentLoader.Load("weapons.json", Longsword.Replace(field, bad), BehaviorRegistry.Empty);
+
+        Assert.Contains(new ContentError("weapons.json", "weapon 'longsword'", message), result.Errors);
+    }
+
+    [Theory]
+    [InlineData("\"armorClass\": 16", "\"armorClass\": 0", "'armorClass' must be between 1 and 30, not 0")]
+    [InlineData("\"strengthRequirement\": 13", "\"strengthRequirement\": 31", "'strengthRequirement' must be between 1 and 30, not 31")]
+    [InlineData("\"stealthDisadvantage\": true", "\"stealthDisadvantage\": \"yes\"", "'stealthDisadvantage' must be true or false")]
+    [InlineData("\"category\": \"heavy\"", "\"category\": \"medium\", \"maxDexterityBonus\": 11", "'maxDexterityBonus' must be between 0 and 10, not 11")]
+    [InlineData("\"armorClass\": 16", "\"armorClass\": 16, \"maxDexterityBonus\": 2", "'maxDexterityBonus' applies only to medium armor; heavy armor must leave it out")]
+    public void An_out_of_range_armor_value_is_an_error(string field, string bad, string message)
+    {
+        Assert.True(ContentLoader.Load("armor.json", ChainMail, BehaviorRegistry.Empty).Succeeded);
+
+        var result = ContentLoader.Load("armor.json", ChainMail.Replace(field, bad), BehaviorRegistry.Empty);
+
+        Assert.Contains(new ContentError("armor.json", "armor 'chain-mail'", message), result.Errors);
+    }
+
+    [Theory]
+    [InlineData("1/4", 25, "'experiencePoints' must be 50 for challenge rating 1/4, not 25")]
+    [InlineData("2", 50, "'experiencePoints' must be 450 for challenge rating 2, not 50")]
+    [InlineData("0", 50, "'experiencePoints' must be 0 or 10 for challenge rating 0, not 50")]
+    public void Experience_points_must_match_the_SRD_table_for_the_challenge_rating(string challenge, int xp, string message)
+    {
+        var json = GoblinWarrior.Replace("\"challengeRating\": \"1/4\"", $"\"challengeRating\": \"{challenge}\"").Replace("\"experiencePoints\": 50", $"\"experiencePoints\": {xp}");
+
+        var result = ContentLoader.Load("monsters.json", json, BehaviorRegistry.Empty);
+
+        Assert.Equal([message], result.Errors.Select(e => e.Message));
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("0", 10)]
+    [InlineData("1/8", 25)]
+    [InlineData("10", 5900)]
+    [InlineData("30", 155000)]
+    public void Experience_points_from_the_SRD_table_are_accepted(string challenge, int xp)
+    {
+        var json = GoblinWarrior.Replace("\"challengeRating\": \"1/4\"", $"\"challengeRating\": \"{challenge}\"").Replace("\"experiencePoints\": 50", $"\"experiencePoints\": {xp}");
+
+        Assert.True(ContentLoader.Load("monsters.json", json, BehaviorRegistry.Empty).Succeeded);
+    }
+
+    [Fact]
+    public void A_monster_must_be_able_to_walk()
+    {
+        var result = ContentLoader.Load("monsters.json", GoblinWarrior.Replace("\"walk\": 30", "\"walk\": 0"), BehaviorRegistry.Empty);
+
+        Assert.Equal(["'speed.walk' must be between 5 and 300, not 0"], result.Errors.Select(e => e.Message));
+    }
+
+    [Fact]
+    public void Hit_points_are_checked_against_hit_dice_even_when_another_field_is_bad()
+    {
+        var json = GoblinWarrior.Replace("\"armorClass\": 15", "\"armorClass\": 0").Replace("\"hitPoints\": 10", "\"hitPoints\": 11");
+
+        var result = ContentLoader.Load("monsters.json", json, BehaviorRegistry.Empty);
+
+        Assert.Equal(
+            ["'armorClass' must be between 1 and 30, not 0", "'hitPoints' must be the average of its hit dice 3d6 (10), not 11"],
+            result.Errors.Select(e => e.Message));
+    }
+
+    [Fact]
+    public void Hit_points_are_not_compared_with_hit_dice_that_did_not_read()
+    {
+        var result = ContentLoader.Load("monsters.json", GoblinWarrior.Replace("\"hitDice\": \"3d6\"", "\"hitDice\": \"lots\""), BehaviorRegistry.Empty);
+
+        Assert.Equal(["'hitDice' must be a dice expression such as \"1d8\" or \"3d6 - 3\", not \"lots\""], result.Errors.Select(e => e.Message));
     }
 
     [Fact]

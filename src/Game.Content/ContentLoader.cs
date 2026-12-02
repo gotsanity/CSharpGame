@@ -23,8 +23,16 @@ public static class ContentLoader
     private const int MaxScore = 30;
     private const int MaxSpeedFeet = 300;
 
-    private static readonly string[] ChallengeRatings =
-        ["0", "1/8", "1/4", "1/2", .. Enumerable.Range(1, 30).Select(cr => cr.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+    /// <summary>Experience Points by Challenge Rating, SRD 5.2.1 p. 256. CR 0 is worth 0 or 10 XP.</summary>
+    private static readonly (string Rating, int Xp)[] ExperienceByChallenge =
+    [
+        ("0", 10), ("1/8", 25), ("1/4", 50), ("1/2", 100), ("1", 200), ("2", 450), ("3", 700), ("4", 1_100),
+        ("5", 1_800), ("6", 2_300), ("7", 2_900), ("8", 3_900), ("9", 5_000), ("10", 5_900), ("11", 7_200),
+        ("12", 8_400), ("13", 10_000), ("14", 11_500), ("15", 13_000), ("16", 15_000), ("17", 18_000),
+        ("18", 20_000), ("19", 22_000), ("20", 25_000), ("21", 33_000), ("22", 41_000), ("23", 50_000),
+        ("24", 62_000), ("25", 75_000), ("26", 90_000), ("27", 105_000), ("28", 120_000), ("29", 135_000),
+        ("30", 155_000),
+    ];
 
     private static readonly JsonDocumentOptions DocumentOptions = new()
     {
@@ -137,7 +145,7 @@ public static class ContentLoader
             JsonProperty section,
             string kind,
             Dictionary<string, string> ids,
-            Func<EntryReader, T> read,
+            Func<EntryReader, string, T> read,
             List<T> into)
         {
             if (section.Value.ValueKind != JsonValueKind.Array)
@@ -156,14 +164,20 @@ public static class ContentLoader
                     continue;
                 }
 
+                // Name the entry by its id when it has a usable one, so every error says which entry it is in.
+                if (element.TryGetProperty("id", out var idValue) && idValue.ValueKind == JsonValueKind.String && IsValidId(idValue.GetString()!))
+                {
+                    label = $"{kind} '{idValue.GetString()}'";
+                }
+
                 var entry = new EntryReader(element, source, label, string.Empty, _errors);
-                var id = ReadId(entry, kind);
+                var id = ReadId(entry);
                 if (id.Length > 0 && !ids.TryAdd(id, source))
                 {
                     entry.Error("id", $"duplicates the {kind} '{id}' already loaded from {ids[id]}");
                 }
 
-                var value = read(entry);
+                var value = read(entry, id);
                 entry.RejectUnknownFields();
                 ProductIdentity.Check(element, string.Empty, entry);
                 if (!entry.Failed)
@@ -173,15 +187,9 @@ public static class ContentLoader
             }
         }
 
-        /// <summary>Reads the id first, so every later error can name the entry by it.</summary>
-        private static string ReadId(EntryReader entry, string kind)
+        /// <summary>The entry's id, or empty (with an error recorded) if it has no valid one.</summary>
+        private static string ReadId(EntryReader entry)
         {
-            var id = entry.PeekString("id");
-            if (id is not null && IsValidId(id))
-            {
-                entry.Entry = $"{kind} '{id}'";
-            }
-
             var read = entry.RequiredString("id");
             if (read.Length > 0 && !IsValidId(read))
             {
@@ -205,16 +213,17 @@ public static class ContentLoader
         private static (string Name, int SrdPage) ReadCommon(EntryReader entry) =>
             (entry.RequiredString("name"), entry.RequiredInt("srdPage", 1, SrdPageCount));
 
-        private MonsterDefinition ReadMonster(EntryReader entry)
+        private MonsterDefinition ReadMonster(EntryReader entry, string id)
         {
             var (name, page) = ReadCommon(entry);
             var size = entry.RequiredEnum<CreatureSize>("size");
             var type = entry.RequiredString("type");
             var armorClass = entry.RequiredInt("armorClass", 1, MaxScore);
-            var failedBefore = entry.Failed;
+            // Compare hit points with the dice only when both read cleanly.
+            var errorsBefore = entry.ErrorCount;
             var hitPoints = entry.RequiredInt("hitPoints", 1, 1000);
             var hitDice = entry.RequiredDice("hitDice");
-            if (entry.Failed == failedBefore && hitDice.Average != hitPoints)
+            if (entry.ErrorCount == errorsBefore && hitDice.Average != hitPoints)
             {
                 entry.Error("hitPoints", $"must be the average of its hit dice {hitDice} ({hitDice.Average}), not {hitPoints}");
             }
@@ -223,17 +232,29 @@ public static class ContentLoader
             var abilities = ReadAbilities(entry);
             var darkvision = ReadDarkvision(entry);
             var challenge = entry.RequiredString("challengeRating");
-            if (challenge.Length > 0 && !ChallengeRatings.Contains(challenge, StringComparer.Ordinal))
+            var tableXp = Array.Find(ExperienceByChallenge, row => string.Equals(row.Rating, challenge, StringComparison.Ordinal));
+            if (challenge.Length > 0 && tableXp.Rating is null)
             {
                 entry.Error("challengeRating", $"must be 0, 1/8, 1/4, 1/2 or a whole number from 1 to 30, not \"{challenge}\"");
             }
 
+            var errorsBeforeXp = entry.ErrorCount;
             var experience = entry.RequiredInt("experiencePoints", 0, 155_000);
+            if (tableXp.Rating is not null && entry.ErrorCount == errorsBeforeXp)
+            {
+                var matches = experience == tableXp.Xp || (challenge == "0" && experience == 0);
+                if (!matches)
+                {
+                    var expected = challenge == "0" ? "0 or 10" : tableXp.Xp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    entry.Error("experiencePoints", $"must be {expected} for challenge rating {challenge}, not {experience}");
+                }
+            }
+
             var glyph = ReadGlyph(entry);
             var scripts = ReadBehaviors(entry);
 
             return new MonsterDefinition(
-                entry.PeekString("id") ?? string.Empty,
+                id,
                 name,
                 page,
                 size,
@@ -258,7 +279,7 @@ public static class ContentLoader
             }
 
             var result = new Speeds(
-                speed.RequiredInt("walk", 0, MaxSpeedFeet),
+                speed.RequiredInt("walk", 5, MaxSpeedFeet),
                 speed.OptionalInt("climb", 0, MaxSpeedFeet) ?? 0,
                 speed.OptionalInt("fly", 0, MaxSpeedFeet) ?? 0,
                 speed.OptionalInt("swim", 0, MaxSpeedFeet) ?? 0,
@@ -336,7 +357,7 @@ public static class ContentLoader
             return scripts;
         }
 
-        private static WeaponDefinition ReadWeapon(EntryReader entry)
+        private static WeaponDefinition ReadWeapon(EntryReader entry, string id)
         {
             var (name, page) = ReadCommon(entry);
             var category = entry.RequiredEnum<WeaponCategory>("category");
@@ -391,10 +412,10 @@ public static class ContentLoader
             var mastery = entry.RequiredEnum<WeaponMastery>("mastery");
 
             return new WeaponDefinition(
-                entry.PeekString("id") ?? string.Empty, name, page, category, kind, damage, damageType, properties, versatile, range, mastery);
+                id, name, page, category, kind, damage, damageType, properties, versatile, range, mastery);
         }
 
-        private static ArmorDefinition ReadArmor(EntryReader entry)
+        private static ArmorDefinition ReadArmor(EntryReader entry, string id)
         {
             var (name, page) = ReadCommon(entry);
             var category = entry.RequiredEnum<ArmorCategory>("category");
@@ -420,7 +441,7 @@ public static class ContentLoader
             var strength = entry.OptionalInt("strengthRequirement", 1, MaxScore) ?? 0;
             var stealth = entry.OptionalBool("stealthDisadvantage");
 
-            return new ArmorDefinition(entry.PeekString("id") ?? string.Empty, name, page, category, armorClass, dexterity, strength, stealth);
+            return new ArmorDefinition(id, name, page, category, armorClass, dexterity, strength, stealth);
         }
     }
 }
