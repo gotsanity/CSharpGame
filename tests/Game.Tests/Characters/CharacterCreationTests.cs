@@ -201,6 +201,44 @@ public class CharacterCreationTests
         }
     }
 
+    [Theory]
+    [InlineData("fighter", "soldier", EquipmentChoice.A, "greatsword")] // 2d6 over the Flail's 1d8 and the Spear's 1d6
+    [InlineData("fighter", "soldier", EquipmentChoice.B, "scimitar")] // Scimitar and Shortsword tie at 1d6: the first listed
+    [InlineData("cleric", "acolyte", EquipmentChoice.A, "mace")] // the only weapon
+    [InlineData("rogue", "criminal", EquipmentChoice.A, "shortsword")] // 1d6 over the Dagger's 1d4
+    [InlineData("wizard", "sage", EquipmentChoice.A, "dagger")] // Finesse Dex +2 (1d4 + 2) over the Quarterstaff with Str -1 (1d6 - 1)
+    [InlineData("fighter", "soldier", EquipmentChoice.C, "spear")] // gold only: the Soldier's Spear
+    public void The_wielded_weapon_is_the_best_proficient_melee_weapon_in_the_equipment(string @class, string background, EquipmentChoice option, string weapon)
+    {
+        var abilities = Content.Backgrounds.Single(b => b.Id == background).AbilityScores;
+        var choices = new CharacterChoices(@class, "orc", background, AbilityScoreMethod.StandardArray, new(8, 14, 13, 15, 12, 10), IncreaseOptions(abilities)[^1])
+        {
+            ClassEquipment = option,
+        };
+
+        Assert.Equal(weapon, Create(choices).WieldedWeaponId);
+    }
+
+    [Fact]
+    public void A_held_Shield_leaves_two_handed_weapons_unwielded()
+    {
+        // No SRD starting package pairs a Shield with a two-handed weapon, so give the Fighter's option A a Shield.
+        var fighter = Content.Classes.Single(c => c.Id == "fighter");
+        var withShield = fighter with
+        {
+            StartingEquipment = new([fighter.StartingEquipment[0] with { Items = new([.. fighter.StartingEquipment[0].Items, new EquipmentItem("shield")]) }]),
+        };
+        var content = new ContentCatalog(
+            Content.Monsters, Content.Weapons, Content.Armor, Content.Gear, Content.Classes.Select(c => c.Id == "fighter" ? withShield : c),
+            Content.Species, Content.Backgrounds, Content.Feats);
+
+        var character = CharacterCreation.Create(content, HumanFighter).Character!;
+
+        Assert.True(character.HoldsShield);
+        Assert.Equal("flail", character.WieldedWeaponId); // not the two-handed Greatsword
+        Assert.Equal("greatsword", Create(HumanFighter).WieldedWeaponId);
+    }
+
     [Fact]
     public void Creation_is_deterministic()
     {

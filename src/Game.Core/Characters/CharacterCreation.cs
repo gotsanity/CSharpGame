@@ -93,8 +93,43 @@ public static class CharacterCreation
             Gold = classEquipment.Gold + backgroundEquipment.Gold,
             WornArmorId = armor?.Id,
             HoldsShield = shield is not null,
+            WieldedWeaponId = Wielded(content, @class, equipment, scores, holdsShield: shield is not null)?.Id,
         };
         return new CharacterResult(character, new ValueList<string>([]));
+    }
+
+    /// <summary>
+    /// The melee weapon to attack with: proficient, one-handed when a Shield is held, and with the best average damage
+    /// including the ability modifier it adds (Finesse: the better of Strength and Dexterity); the first on a tie.
+    /// </summary>
+    private static WeaponDefinition? Wielded(
+        ContentCatalog content, ClassDefinition @class, List<EquipmentItem> equipment, AbilityScores scores, bool holdsShield)
+    {
+        var strength = AbilityScoreRules.Modifier(scores.Strength);
+        var dexterity = AbilityScoreRules.Modifier(scores.Dexterity);
+        WeaponDefinition? best = null;
+        var bestDamage = int.MinValue;
+        foreach (var item in equipment)
+        {
+            if (content.Weapons.FirstOrDefault(w => w.Id == item.ItemId) is not { } weapon
+                || weapon.Kind != WeaponRange.Melee
+                || !@class.WeaponProficiencies.Any(p => p.Covers(weapon))
+                || (holdsShield && weapon.Properties.HasFlag(WeaponProperties.TwoHanded)))
+            {
+                continue;
+            }
+
+            var ability = weapon.Properties.HasFlag(WeaponProperties.Finesse) ? Math.Max(strength, dexterity) : strength;
+
+            // Twice the average, so it stays a whole number: 1d4 + 1 averages 3.5.
+            var damage = (weapon.Damage.Count * (weapon.Damage.Sides + 1)) + (2 * (weapon.Damage.Modifier + ability));
+            if (damage > bestDamage)
+            {
+                (best, bestDamage) = (weapon, damage);
+            }
+        }
+
+        return best;
     }
 
     private static void CheckBaseScores(CharacterChoices choices, List<string> errors)

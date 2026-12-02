@@ -41,7 +41,7 @@ public sealed class Run
         _content = FingerprintOf(content);
         _eventsView = _events.AsReadOnly();
         var random = new GameRandom(seed);
-        var loadout = PlayerLoadout.Default(content).Stats();
+        var loadout = (character is null ? PlayerLoadout.Default(content) : PlayerLoadout.Of(character, content)).Stats();
         if (setup is null)
         {
             var floor = Floors.Generate(seed, 1);

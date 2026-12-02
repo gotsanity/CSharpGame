@@ -108,7 +108,7 @@ public static class CharacterText
         bool Worn(EquipmentItem item) =>
             item.ItemId == character.WornArmorId
             || (character.HoldsShield && content.Armor.Any(a => a.Id == item.ItemId && a.Category == ArmorCategory.Shield));
-        var items = character.Equipment.Select(i => Item(i, content) + (Worn(i) ? " (worn)" : ""));
+        var items = character.Equipment.Select(i => Item(i, content) + (Worn(i) ? " (worn)" : i.ItemId == character.WieldedWeaponId ? " (wielded)" : ""));
         sheet.AppendLine(CultureInfo.InvariantCulture, $"Equipment: {string.Join(", ", items.DefaultIfEmpty("none"))}");
         sheet.Append(CultureInfo.InvariantCulture, $"Gold: {character.Gold} GP");
         return sheet.ToString();

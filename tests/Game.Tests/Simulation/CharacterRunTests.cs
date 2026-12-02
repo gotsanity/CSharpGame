@@ -116,6 +116,86 @@ public class CharacterRunTests
         Assert.Equal(live.Events, replay.Events);
     }
 
+    /// <summary>The player beside a dummy to hit, by the player's torch.</summary>
+    private static readonly RunSetup BesideADummy = Layouts.Parse(
+        Layouts.WithTorch,
+        Fighters.As(Fighters.Dummy),
+        "#####",
+        "#@c.#",
+        "#####");
+
+    private static AttackResolved FirstAttack(Character character, ulong seed = 1)
+    {
+        var run = Run.Create(seed, BesideADummy, Content, character);
+        run.Submit(new AttackCommand(0, run.PlayerId));
+        run.Advance(1);
+        return run.EventsOf<AttackResolved>().First(a => a.Attacker == run.PlayerId);
+    }
+
+    [Fact]
+    public void A_created_rogue_attacks_with_its_Finesse_shortsword_using_Dexterity()
+    {
+        // Standard array with Dex 15 and Str 12, then +2 Dex from the Criminal: Dex 17 (+3) beats Str 12 (+1).
+        var rogue = CharacterCreation.Create(
+            Content,
+            new CharacterChoices("rogue", "halfling", "criminal", AbilityScoreMethod.StandardArray, new(12, 15, 13, 14, 10, 8), PlusTwoPlusOne(Ability.Dexterity, Ability.Constitution)))
+            .Character!;
+        Assert.Equal("shortsword", rogue.WieldedWeaponId);
+
+        var attack = FirstAttack(rogue, Fighters.FirstSeed(s => FirstAttack(rogue, s).Outcome == AttackOutcome.Hit));
+
+        Assert.Equal("Shortsword", attack.Attack);
+        Assert.Equal(3 + 2, attack.Roll.Modifier); // Dex +3, proficiency +2
+        Assert.Equal([new Dice(1, 6, 3)], attack.Damage!.Dice); // Shortsword 1d6 + Dex 3, Piercing
+        Assert.Equal(DamageType.Piercing, attack.Damage.Type);
+    }
+
+    [Fact]
+    public void A_created_fighter_attacks_with_its_greatsword_using_Strength()
+    {
+        var attack = FirstAttack(HumanFighter); // Str 17 (+3)
+
+        Assert.Equal("Greatsword", attack.Attack);
+        Assert.Equal(3 + 2, attack.Roll.Modifier);
+    }
+
+    [Fact]
+    public void A_character_without_a_weapon_makes_an_Unarmed_Strike()
+    {
+        var unarmed = CharacterCreation.Create(
+            Content, CharacterCreationTests.HumanFighter with { ClassEquipment = EquipmentChoice.C, BackgroundEquipment = EquipmentChoice.B }).Character!;
+
+        var attack = FirstAttack(unarmed);
+
+        Assert.Null(unarmed.WieldedWeaponId);
+        Assert.Equal("Unarmed Strike", attack.Attack);
+        Assert.Equal(3 + 2, attack.Roll.Modifier);
+    }
+
+    [Theory]
+    [InlineData(15, 14)] // Chain Mail 16 at any Dexterity
+    [InlineData(15, 8)]
+    public void A_created_fighters_armor_class_and_hit_points_in_the_run_match_its_character_sheet(int strength, int dexterity)
+    {
+        var scores = new AbilityScores(strength, dexterity, 13, dexterity == 8 ? 14 : 8, 10, 12);
+        var fighter = CharacterCreation.Create(
+            Content,
+            CharacterCreationTests.HumanFighter with { Method = AbilityScoreMethod.StandardArray, BaseScores = scores }).Character!;
+
+        var player = Run.Create(1, setup: null, Content, fighter).Snapshot().Player;
+
+        Assert.Equal(16, fighter.ArmorClass);
+        Assert.Equal((fighter.ArmorClass, fighter.HitPointMaximum, fighter.HitPointMaximum), (player.ArmorClass, player.MaxHitPoints, player.HitPoints));
+    }
+
+    [Fact]
+    public void A_dwarf_clerics_armor_class_and_dwarven_toughness_carry_into_the_run()
+    {
+        var player = Run.Create(1, setup: null, Content, DwarfCleric).Snapshot().Player;
+
+        Assert.Equal((14, 10), (player.ArmorClass, player.MaxHitPoints)); // Chain Shirt 13 - 1 + Shield 2; 8 + 1 + 1
+    }
+
     [Fact]
     public void Runs_without_a_character_are_unchanged()
     {

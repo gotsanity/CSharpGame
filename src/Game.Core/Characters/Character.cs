@@ -100,4 +100,11 @@ public sealed record Character
 
     /// <summary>Whether a Shield is held, which needs training with Shields to count (p. 92).</summary>
     public required bool HoldsShield { get; init; }
+
+    /// <summary>
+    /// The melee weapon the character attacks with: of the weapons in its equipment that its class is proficient with
+    /// (and that leave a hand free for a held Shield), the one with the best average damage, ability modifier included
+    /// (Finesse takes the better of Strength and Dexterity); the first listed on a tie. Null for an Unarmed Strike.
+    /// </summary>
+    public required string? WieldedWeaponId { get; init; }
 }

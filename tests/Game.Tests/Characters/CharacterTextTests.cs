@@ -19,7 +19,7 @@ public class CharacterTextTests
             Str 17 (+3)  Dex 14 (+2)  Con 14 (+2)  Int 8 (-1)  Wis 10 (+0)  Cha 12 (+1)
             HP 12  AC 16  Speed 30 ft  no Darkvision  Proficiency +2
             Feats: Savage Attacker, Skilled
-            Equipment: Chain Mail (worn), Greatsword, Flail, Javelin x8, Dungeoneer's Pack, Spear, Shortbow, Arrows x20, Gaming Set, Healer's Kit, Quiver, Traveler's Clothes
+            Equipment: Chain Mail (worn), Greatsword (wielded), Flail, Javelin x8, Dungeoneer's Pack, Spear, Shortbow, Arrows x20, Gaming Set, Healer's Kit, Quiver, Traveler's Clothes
             Gold: 18 GP
             """.ReplaceLineEndings(),
             CharacterText.Sheet(fighter, Content).ReplaceLineEndings());
