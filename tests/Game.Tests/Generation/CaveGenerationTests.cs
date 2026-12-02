@@ -118,6 +118,18 @@ public class CaveGenerationTests
     }
 
     [Fact]
+    public void A_cave_floor_scheduled_for_a_safe_area_always_gets_one_in_a_dead_end_chamber()
+    {
+        for (ulong seed = 0; seed < 1000; seed++)
+        {
+            var floor = FloorGeneration.Generate(seed * 7919, 1 + (int)(seed % 9), GeneratorType.Cave, safeArea: true);
+
+            var safe = Assert.Single(Enumerable.Range(0, floor.Roles.Count), room => floor.Roles[room] == RoomRole.SafeArea);
+            Assert.Single(floor.Rooms.Edges, edge => edge.A == safe || edge.B == safe);
+        }
+    }
+
+    [Fact]
     public void Tunnels_wander_rather_than_running_straight()
     {
         var longTunnels = 0;
