@@ -70,13 +70,24 @@ internal sealed class World
         UpdateVision();
     }
 
-    public bool HasCreature(CreatureId id) => FindCreature(id) is not null;
+    /// <summary>Whether <paramref name="id"/> has ever been given to a creature, whether or not it is still here.</summary>
+    public bool HasIssued(CreatureId id) => id.Value >= 1 && id.Value <= _lastId;
+
+    /// <summary>The creature with this id, or null if it is not in the world (left on another floor, say).</summary>
+    public Creature? TryCreature(CreatureId id) => FindCreature(id);
+
+    /// <summary>Records that <paramref name="command"/> did nothing because its creature is not in the world.</summary>
+    public void Ignore(CreatureCommand command) =>
+        _events.Add(new CommandIgnored(
+            command.Tick,
+            command.Creature,
+            HasIssued(command.Creature) ? IgnoredBecause.CreatureGone : IgnoredBecause.CreatureNotYetPresent));
 
     public bool IsOccupied(Position position) => _creatures.Exists(c => c.Position == position);
 
-    /// <summary>The creature with this id. Commands are validated on submit, so the id is known to exist.</summary>
+    /// <summary>The creature with this id, which the caller knows is here (the player always is).</summary>
     public Creature Creature(CreatureId id) =>
-        FindCreature(id) ?? throw new InvalidOperationException($"No creature {id}; commands must be validated on submit.");
+        FindCreature(id) ?? throw new InvalidOperationException($"No creature {id} in the world.");
 
     public void TogglePause(long tick)
     {
@@ -85,13 +96,13 @@ internal sealed class World
     }
 
     /// <summary>
-    /// Takes <paramref name="id"/> down to the start of the next floor if it stands on the stairs; otherwise says
-    /// there are no stairs here. The world moves to the new floor with it, leaving the other creatures behind:
+    /// Takes <paramref name="creature"/> down to the start of the next floor if it stands on the stairs; otherwise
+    /// says there are no stairs here. The world moves to the new floor with it, leaving the other creatures behind:
     /// a fresh explored map, and sight recomputed at once.
     /// </summary>
-    public void TakeStairs(CreatureId id, long tick)
+    public void TakeStairs(Creature creature, long tick)
     {
-        var creature = Creature(id);
+        var id = creature.Id;
         // Only the player changes floors for now: a monster on the stairs stays on its floor.
         if (creature.Position != Stairs || creature != _viewer || _generated is not { } current)
         {

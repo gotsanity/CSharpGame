@@ -6,7 +6,7 @@ namespace Game.Core;
 /// </summary>
 public abstract record PendingActionCommand(long Tick, CreatureId Creature) : CreatureCommand(Tick, Creature)
 {
-    internal override void ApplyTo(World world)
+    internal override void ApplyTo(World world, Creature creature)
     {
     }
 }

@@ -23,3 +23,16 @@ public sealed record CreatureDescended(long Tick, CreatureId Creature, int Floor
 
 /// <summary>A creature tried to take the stairs where there are none, so nothing happened.</summary>
 public sealed record NoStairsHere(long Tick, CreatureId Creature, Position At) : GameEvent(Tick);
+
+/// <summary>Why a command addressed to a creature did nothing.</summary>
+public enum IgnoredBecause
+{
+    /// <summary>The creature was here once but no longer is: left on another floor, or (later) dead.</summary>
+    CreatureGone,
+
+    /// <summary>No creature has been given that id yet.</summary>
+    CreatureNotYetPresent,
+}
+
+/// <summary>A command addressed to <paramref name="Creature"/> did nothing, because that creature is not in the world.</summary>
+public sealed record CommandIgnored(long Tick, CreatureId Creature, IgnoredBecause Reason) : GameEvent(Tick);

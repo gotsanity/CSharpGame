@@ -123,19 +123,26 @@ public sealed class Run
             throw new ArgumentException("Every recorded command must apply before the record's final tick.", nameof(record));
         }
 
+        // Each command is submitted when the replay reaches its tick, as it was in the live run, so it is checked
+        // against the creatures issued by then; a creature that appears partway through a run is no exception.
         var run = Create(record.Seed, record.Setup, content);
         foreach (var command in record.Commands)
         {
+            run.AdvanceTo(command.Tick);
             run.Submit(command);
         }
 
-        // The final tick can be any size a run reached; advance in int-sized chunks.
-        while (run._tick < record.FinalTick)
-        {
-            run.Advance((int)Math.Min(int.MaxValue, record.FinalTick - run._tick));
-        }
-
+        run.AdvanceTo(record.FinalTick);
         return run;
+    }
+
+    /// <summary>Advances until <paramref name="tick"/> is the next tick to process; a tick can be any size a run reached.</summary>
+    private void AdvanceTo(long tick)
+    {
+        while (_tick < tick)
+        {
+            Advance((int)Math.Min(int.MaxValue, tick - _tick));
+        }
     }
 
     /// <summary>The player's creature.</summary>

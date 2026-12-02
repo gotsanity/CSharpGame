@@ -21,6 +21,7 @@ internal sealed class GameWindow : Window
     private readonly IApplication _app;
     private readonly Run _run;
     private const int FlashTicks = 5 * Run.TicksPerSecond;
+    private const int MessageTicks = 3 * Run.TicksPerSecond;
 
     private readonly InputTranslator _input;
     private readonly KeyBindings _bindings;
@@ -35,6 +36,7 @@ internal sealed class GameWindow : Window
     private readonly Label _message;
     private readonly object? _frameTimer;
     private int _eventCursor;
+    private long _messageUntilTick;
 
     public GameWindow(IApplication app, Run run, KeyBindings bindings, bool chorded)
     {
@@ -171,11 +173,15 @@ internal sealed class GameWindow : Window
             }
         }
 
-        ShowLatestMessage();
+        ShowLatestMessage(after.Tick);
         return true;
     }
 
-    private void ShowLatestMessage()
+    /// <summary>
+    /// Shows the newest event worth telling for <see cref="MessageTicks"/> of real time (the run's tick counts on
+    /// while paused), then clears the line.
+    /// </summary>
+    private void ShowLatestMessage(long tick)
     {
         var events = _run.EventsSince(_eventCursor);
         _eventCursor += events.Count;
@@ -184,8 +190,14 @@ internal sealed class GameWindow : Window
             if (MessageText.For(events[i]) is { } text)
             {
                 _message.Text = $" {text}";
+                _messageUntilTick = tick + MessageTicks;
                 return;
             }
+        }
+
+        if (tick >= _messageUntilTick && _message.Text.Length > 0)
+        {
+            _message.Text = "";
         }
     }
 

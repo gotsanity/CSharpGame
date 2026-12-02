@@ -82,6 +82,24 @@ public class StairsTests
     }
 
     [Fact]
+    public void A_held_move_ends_on_arrival_so_the_player_stands_at_the_start()
+    {
+        var run = Run.Create(Seed);
+        Walker.WalkTo(run, run.Snapshot().Stairs!.Value);
+        var tick = run.Snapshot().Tick;
+
+        // The move is held when the stairs are taken: it must not carry the player off across the new floor.
+        run.Submit(new MoveCommand(tick, run.PlayerId, Direction.East));
+        run.Submit(new TakeStairsCommand(tick, run.PlayerId));
+        run.Advance(30);
+
+        var player = run.Snapshot().Player;
+        Assert.Null(player.Heading);
+        Assert.Equal(Floors.Generate(Seed, 2).Start, player.Position);
+        Assert.DoesNotContain(run.Events, e => e is CreatureMoved && e.Tick >= tick);
+    }
+
+    [Fact]
     public void Taking_the_stairs_anywhere_else_does_nothing_but_say_so()
     {
         var run = Run.Create(Seed);
