@@ -26,6 +26,28 @@ public class ContentRunTests
     }
 
     [Fact]
+    public void A_monster_never_starts_in_a_doorway_or_inside_a_vault()
+    {
+        var problems = new List<string>();
+        for (ulong seed = 0; seed < 1500; seed++)
+        {
+            var snapshot = Run.Create(seed, setup: null, Content).Snapshot();
+            var monster = snapshot.Creatures.Single(c => c.Id != snapshot.PlayerId).Position;
+            if (snapshot.Doors.Any(door => door.At == monster))
+            {
+                problems.Add($"seed {seed}: on the door at {monster}");
+            }
+
+            if (snapshot.SpecialRooms.Any(room => room.Role == RoomRole.Vault && room.Bounds.Contains(monster)))
+            {
+                problems.Add($"seed {seed}: inside a vault at {monster}");
+            }
+        }
+
+        Assert.True(problems.Count == 0, $"{problems.Count} bad starts: {string.Join("; ", problems.Take(5))}");
+    }
+
+    [Fact]
     public void The_player_is_not_a_monster()
     {
         var player = Run.Create(1, setup: null, Content).Snapshot().Player;

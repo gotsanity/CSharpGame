@@ -265,7 +265,7 @@ public sealed class Run
             for (var x = 0; x < map.Width; x++)
             {
                 var tile = new Position(x, y);
-                if (map[tile] != Tile.Floor || _world.IsOccupied(tile))
+                if (map[tile] != Tile.Floor || _world.IsOccupied(tile) || !_world.CanStartIn(tile))
                 {
                     continue;
                 }

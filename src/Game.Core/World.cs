@@ -109,6 +109,16 @@ internal sealed partial class World
     /// <summary>Whether a living creature stands on the tile.</summary>
     public bool IsOccupied(Position position) => _creatures.Exists(c => !c.IsDead && c.Position == position);
 
+    /// <summary>
+    /// Whether a monster may be put down on <paramref name="position"/>: not in a doorway, where it would hold a door
+    /// open or stand in a locked one, and not inside a vault, which is sealed until the player unlocks it.
+    /// </summary>
+    public bool CanStartIn(Position position) =>
+        !_doors.Exists(door => door.At == position)
+        && (_generated is not { Floor: var floor }
+            || !floor.Rooms.Rooms.Any(room =>
+                room.Id < floor.Roles.Count && floor.Roles[room.Id] == RoomRole.Vault && room.Bounds.Contains(position)));
+
     /// <summary>The creature with this id, which the caller knows is here (the player always is).</summary>
     public Creature Creature(CreatureId id) =>
         FindCreature(id) ?? throw new InvalidOperationException($"No creature {id} in the world.");
