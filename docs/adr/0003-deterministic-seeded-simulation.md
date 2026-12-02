@@ -28,3 +28,4 @@ Several things depend on being able to reproduce a run exactly:
   - wall-clock timers
   - floating-point operations whose results differ between platforms
 - The terminal front end converts real time into ticks. It sends no game time of its own.
+- *Amendment (2026-12-02):* **the loaded content is an input to a run, alongside the seed and the input log.** A run is created from a seed and a `ContentCatalog`, and the same seed and log replay the same game only with the same content; `RunRecord` does not carry the content. Content is Game.Core's own model (`ContentCatalog` and its definitions): Game.Content loads JSON into it, and Game.Core never references Game.Content or a JSON library. The catalog keeps every list sorted by id (ordinal), so what the seed picks from it never depends on file order or hashing.
