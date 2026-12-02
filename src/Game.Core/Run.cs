@@ -21,11 +21,15 @@ public sealed class Run
     private readonly SortedDictionary<long, List<Command>> _pending = [];
     private readonly List<GameEvent> _events = [];
     private readonly List<Command> _inputLog = [];
+    private readonly IReadOnlyList<GameEvent> _eventsView;
+    private readonly IReadOnlyList<Command> _inputLogView;
     private long _tick;
 
     private Run(ulong seed)
     {
         _seed = seed;
+        _eventsView = _events.AsReadOnly();
+        _inputLogView = _inputLog.AsReadOnly();
         var random = new GameRandom(seed);
         var map = TileMap.Room(width: random.NextInt(15, 41), height: random.NextInt(8, 21));
         var start = new Position(random.NextInt(1, map.Width - 1), random.NextInt(1, map.Height - 1));
@@ -38,14 +42,25 @@ public sealed class Run
     /// <summary>The player's creature.</summary>
     public CreatureId PlayerId { get; }
 
-    /// <summary>Every event emitted so far, oldest first.</summary>
-    public IReadOnlyList<GameEvent> Events => _events;
+    /// <summary>Every event emitted so far, oldest first. A read-only view that grows as the run advances.</summary>
+    public IReadOnlyList<GameEvent> Events => _eventsView;
+
+    /// <summary>
+    /// The events emitted after the first <paramref name="cursor"/> events, oldest first. A front end passes the
+    /// number of events it has already read, then adds the length of the result to its cursor.
+    /// </summary>
+    public IReadOnlyList<GameEvent> EventsSince(int cursor)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(cursor);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cursor, _events.Count);
+        return _events.GetRange(cursor, _events.Count - cursor).AsReadOnly();
+    }
 
     /// <summary>
     /// Every command applied so far, in the order it applied. Submitting this log to a new run with the
     /// same seed replays this one exactly (ADR-0003).
     /// </summary>
-    public IReadOnlyList<Command> InputLog => _inputLog;
+    public IReadOnlyList<Command> InputLog => _inputLogView;
 
     /// <summary>
     /// Queue a command. Throws, and queues nothing, if its tick has already been processed or it cannot
